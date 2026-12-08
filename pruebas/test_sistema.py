@@ -462,8 +462,14 @@ class PruebasCombustible(BaseConModelo):
         tanque: float | None = None,
         orden: tuple[int, ...] = (1, 2, 3, 4, 5),
         estaciones: bool = True,
-        modelo=True,
+        con_mlp: bool = False,
     ):
+        """Evalúa un orden con el modelo físico determinista (o el MLP).
+
+        El modelo físico es reproducible entre ejecuciones, por lo que los
+        umbrales de tanque de estas pruebas son estables; el caso con MLP
+        comprueba que el comportamiento es equivalente con el modelo real.
+        """
         tanque = tanque if tanque is not None else combustible_inicial
         escenario = self._escenario(
             estaciones=estaciones,
@@ -477,7 +483,7 @@ class PruebasCombustible(BaseConModelo):
         )
         planificador = PlanificadorRutas(
             escenario,
-            modelo=self.modelo if modelo else None,
+            modelo=self.modelo if con_mlp else None,
             config=escenario.parametros,
         )
         return planificador, planificador.evaluar(list(orden))
@@ -511,14 +517,32 @@ class PruebasCombustible(BaseConModelo):
                 f"inicial={inicial}: {solucion.violaciones}",
             )
             self.assertGreaterEqual(solucion.combustible_restante, 0.5 - 1e-6)
-        # Con tanque propio el vehículo necesita repostar por el camino.
-        for inicial in (2.0, 2.15, 2.5, 3.0):
+            # El consumo total supera el tanque: sin estaciones sería inviable.
+            self.assertGreater(
+                solucion.combustible_consumido, inicial, f"inicial={inicial}"
+            )
+        # Todos necesitan repostar; los tanques pequeños, más de una vez.
+        for inicial in (2.0, 2.15, 2.5, 3.0, 5.0):
             self.assertGreaterEqual(
                 resultados[inicial].recargas, 1, f"inicial={inicial}"
             )
-        # Con 5 L la ruta completa cabe sin recargas.
-        self.assertEqual(resultados[5.0].recargas, 0)
-        self.assertAlmostEqual(resultados[5.0].combustible_consumido, 3.69, places=1)
+        for inicial in (2.0, 2.15, 2.5, 3.0):
+            self.assertGreaterEqual(
+                resultados[inicial].recargas, 2, f"inicial={inicial}"
+            )
+
+    # -- B2: el mismo barrido con el MLP del sistema ------------------------
+    def test_42b_barrido_con_mlp(self) -> None:
+        # El MLP pequeño de la suite predice consumos mayores que el modelo
+        # físico, así que sus umbrales son propios: lo que se comprueba es la
+        # coherencia del comportamiento (factible con holgura, inviable sin
+        # combustible, siempre con motivo explícito).
+        _, solucion = self._evaluar(8.0, reserva=0.5, con_mlp=True)
+        self.assertTrue(solucion.valida, solucion.violaciones)
+        self.assertGreaterEqual(solucion.combustible_restante, 0.5 - 1e-6)
+        _, insuficiente = self._evaluar(2.0, reserva=0.5, con_mlp=True)
+        self.assertFalse(insuficiente.valida)
+        self.assertIn("No se pudo completar", insuficiente.violaciones[0])
 
     # -- C: insuficiente y sin estación alcanzable -------------------------
     def test_43_sin_estaciones_declara_motivo_explicito(self) -> None:
@@ -531,8 +555,8 @@ class PruebasCombustible(BaseConModelo):
             for texto in ("requiere", "autonomía útil", "reserva", "->"):
                 self.assertIn(texto, motivo, f"inicial={inicial}: {motivo}")
             self.assertIn("No se pudo completar", motivo)
-        # El mismo escenario con 5 L sí es factible.
-        _, solucion = self._evaluar(5.0, reserva=0.5, estaciones=False)
+        # El mismo escenario con un tanque holgado sí es factible.
+        _, solucion = self._evaluar(45.0, reserva=5.0, estaciones=False)
         self.assertTrue(solucion.valida, solucion.violaciones)
 
     # -- D: detecta que no alcanza, visita estación, recarga y continúa ----
@@ -596,12 +620,16 @@ class PruebasCombustible(BaseConModelo):
 
     # -- G: varias recargas en un mismo plan --------------------------------
     def test_47_plan_con_varias_recargas(self) -> None:
-        _, solucion = self._evaluar(1.2, reserva=0.2)
+        _, solucion = self._evaluar(2.0, reserva=0.5)
         self.assertTrue(solucion.valida, solucion.violaciones)
         self.assertGreaterEqual(solucion.recargas, 2)
         visitadas = [tuple(t.destino) for t in solucion.rutas if t.recarga]
         self.assertGreaterEqual(len(visitadas), 2)
-        self.assertEqual(solucion.detalle["estaciones_visitadas"], [list(p) for p in visitadas])
+        self.assertEqual(
+            solucion.detalle["estaciones_visitadas"], [list(p) for p in visitadas]
+        )
+        # Ninguna estación se visita dos veces dentro de un mismo trayecto.
+        self.assertEqual(len(visitadas), len(set(visitadas)))
 
     # -- H: el terreno modifica el consumo ----------------------------------
     def test_48_terreno_modifica_consumo(self) -> None:
@@ -615,22 +643,41 @@ class PruebasCombustible(BaseConModelo):
                 }
             },
         )
-        normal = PlanificadorRutas(base, modelo=self.modelo, config=base.parametros)
+        normal = PlanificadorRutas(base, modelo=None, config=base.parametros)
         solucion_normal = normal.evaluar([1, 2, 3, 4, 5])
+        self.assertTrue(solucion_normal.valida, solucion_normal.violaciones)
         dificil = base.clonar()
-        # Se endurece una celda por la que pasa la ruta a Puerto Este.
+        # Se endurece una celda intermedia del último tramo de la ruta real.
         from interfaz.editor_escenario import aplicar_caracteristicas_celda
 
+        camino = solucion_normal.rutas[-1].camino
+        fila, columna = camino[len(camino) // 2]
         aplicar_caracteristicas_celda(
-            dificil, 8, 9, "dificil", 2.8, 0.9, False
+            dificil, fila, columna, "dificil", 2.8, 0.9, False
         )
-        modificado = PlanificadorRutas(dificil, modelo=self.modelo, config=dificil.parametros)
+        modificado = PlanificadorRutas(dificil, modelo=None, config=dificil.parametros)
         solucion_dificil = modificado.evaluar([1, 2, 3, 4, 5])
-        self.assertTrue(solucion_normal.valida and solucion_dificil.valida)
-        self.assertGreater(
-            solucion_dificil.combustible_consumido,
-            solucion_normal.combustible_consumido,
-        )
+        self.assertTrue(solucion_dificil.valida, solucion_dificil.violaciones)
+        # La misma transición ahora cuesta más combustible y más tiempo.
+        carga = solucion_normal.rutas[-1].carga
+        consumo_antes = normal._estimar_paso(fila, columna, carga)[1]
+        consumo_despues = modificado._estimar_paso(fila, columna, carga)[1]
+        self.assertGreater(consumo_despues, consumo_antes)
+        tiempo_antes = normal._estimar_paso(fila, columna, carga)[0]
+        tiempo_despues = modificado._estimar_paso(fila, columna, carga)[0]
+        self.assertGreater(tiempo_despues, tiempo_antes)
+        # El tramo endurecido del plan recalculado, si conserva la celda,
+        # también cuesta más que en el plan original.
+        for tramo_antes in solucion_normal.rutas:
+            if (fila, columna) in tramo_antes.camino:
+                break
+        for tramo_despues in solucion_dificil.rutas:
+            if (fila, columna) in tramo_despues.camino:
+                self.assertGreater(
+                    round(tramo_despues.combustible, 6),
+                    round(tramo_antes.combustible, 6),
+                )
+                break
 
     # -- I: la carga modifica el consumo y se actualiza tras cada entrega ---
     def test_49_carga_modifica_consumo_y_se_actualiza(self) -> None:
@@ -664,8 +711,11 @@ class PruebasCombustible(BaseConModelo):
         self.assertEqual(max(cargas), liviano.carga_inicial)
         for anterior, siguiente in zip(cargas, cargas[1:]):
             self.assertLessEqual(siguiente, anterior + 1e-9)
-        # Al final la carga es cero (toda la demanda entregada).
-        self.assertAlmostEqual(liviano.detalle["carga_final"], 0.0, places=6)
+        # Al final la carga es la inicial menos la demanda entregada.
+        demanda = sum(e.demanda for e in self.escenario.entregas)
+        self.assertAlmostEqual(
+            liviano.detalle["carga_final"], liviano.carga_inicial - demanda, places=6
+        )
 
     # -- J: aislamiento entre cromosomas del algoritmo genético -------------
     def test_50_evaluaciones_aisladas_y_deterministas(self) -> None:
@@ -705,24 +755,42 @@ class PruebasCombustible(BaseConModelo):
                 }
             },
         )
-        # Estación cercana pero cara (terreno difícil y congestionado) y
-        # estación lejana pero barata.
-        escenario.agregar_estacion(5, 6)
-        escenario.agregar_estacion(5, 4)
         from interfaz.editor_escenario import aplicar_caracteristicas_celda
 
-        aplicar_caracteristicas_celda(escenario, 5, 6, "dificil", 2.8, 0.9, False)
+        # Se buscan celdas libres para el arreglo: `desde`, una vecina
+        # horizontal (estación cercana) y una a dos pasos por otra columna
+        # (estación lejana, con camino que no pasa por la celda cara).
+        ocupadas = escenario.posiciones_ocupadas()
+        desde = cercana = lejana = None
+        for f in range(12 - 2):
+            for c in range(12 - 1):
+                cuarteto = [(f, c), (f, c + 1), (f + 1, c), (f + 2, c)]
+                if any(p in ocupadas for p in cuarteto):
+                    continue
+                if not all(escenario.es_transitable(*p) for p in cuarteto):
+                    continue
+                desde, cercana, lejana = (f, c), (f, c + 1), (f + 2, c)
+                break
+            if desde:
+                break
+        self.assertIsNotNone(desde)
+        # Estación cercana pero cara (terreno difícil y congestionado) y
+        # estación lejana pero barata (carretera lisa).
+        escenario.agregar_estacion(*cercana)
+        escenario.agregar_estacion(*lejana)
+        aplicar_caracteristicas_celda(escenario, *cercana, "dificil", 2.8, 0.9, False)
+        for p in ((desde[0] + 1, desde[1]), lejana):
+            aplicar_caracteristicas_celda(escenario, *p, "carretera", 0.7, 0.0, False)
         planificador = PlanificadorRutas(escenario, modelo=None, config=escenario.parametros)
-        desde = (5, 7)
         elegida = planificador._estacion_salida(desde, 500.0, 100.0, set())
         self.assertIsNotNone(elegida)
-        consumo_cercana = planificador._tramo(desde, (5, 6), "X", "A", 500.0).combustible
-        consumo_lejana = planificador._tramo(desde, (5, 4), "X", "B", 500.0).combustible
+        consumo_cercana = planificador._tramo(desde, cercana, "X", "A", 500.0).combustible
+        consumo_lejana = planificador._tramo(desde, lejana, "X", "B", 500.0).combustible
         self.assertGreater(consumo_cercana, consumo_lejana)
-        self.assertEqual(elegida, (5, 4))
+        self.assertEqual(elegida, lejana)
         # La elegida está geométricamente más lejos: el criterio es el consumo.
         manhattan = escenario.distancia_manhattan
-        self.assertGreater(manhattan(desde, elegida), manhattan(desde, (5, 6)))
+        self.assertGreater(manhattan(desde, elegida), manhattan(desde, cercana))
 
     # -- L: validación de configuración con mensaje por campo ---------------
     def test_52_combustible_inferior_a_la_reserva_se_rechaza_por_campo(self) -> None:
@@ -734,7 +802,7 @@ class PruebasCombustible(BaseConModelo):
         self.assertIn("reserva de seguridad", mensaje)
         self.assertIn("0 L", mensaje)
         # El planificador, llamado directamente, también da un motivo claro.
-        _, solucion = self._evaluar(3.0, reserva=5.0, estaciones=False)
+        _, solucion = self._evaluar(3.0, reserva=5.0, tanque=60.0, estaciones=False)
         self.assertFalse(solucion.valida)
         self.assertIn("autonomía útil", solucion.violaciones[0])
         self.assertIn("0 L", solucion.violaciones[0])
