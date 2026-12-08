@@ -7,16 +7,22 @@ depende de Tkinter ni de matplotlib.
 
 from .celda import Celda
 from .entrega import Entrega
-from .recurso import Recurso
 from .escenario import Escenario
-from .solucion import Solucion, Tramo
+from .fuel_manager import EstadoCombustible, FuelManager
+from .mlp import MLP
+from .preprocesamiento import ESQUEMA_FEATURES, Normalizador
 from .resultados import ResultadoEjecucion
+from .solucion import Solucion, Tramo
 
 __all__ = [
     "Celda",
     "Entrega",
-    "Recurso",
     "Escenario",
+    "EstadoCombustible",
+    "FuelManager",
+    "MLP",
+    "ESQUEMA_FEATURES",
+    "Normalizador",
     "Solucion",
     "Tramo",
     "ResultadoEjecucion",

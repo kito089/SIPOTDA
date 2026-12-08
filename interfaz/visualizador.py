@@ -1,28 +1,28 @@
-"""Visualización de la cuadrícula y de las rutas encontradas."""
+"""Visualización de la cuadrícula y de las rutas encontradas.
+
+Reglas visuales de la nueva arquitectura:
+
+- El fondo de cada celda transitables depende exclusivamente de su terreno:
+  normal = verde claro, carretera = amarillo claro, difícil = rojo.
+- Dentro de la celda solo se escribe el factor de resistencia.
+- Inicio, destino, entregas, estaciones y obstáculos conservan un indicador.
+- Las rutas se dibujan siguiendo el camino real calculado por A*.
+"""
 
 from __future__ import annotations
 
 import tkinter as tk
 from typing import Iterable
 
-from interfaz.componentes import COLORES
+from interfaz.componentes import COLORES, COLORES_TERRENO
 from modelos.escenario import Escenario
 
-
-def _color_costo(costo: float, minimo: float, maximo: float) -> str:
-    if maximo <= minimo:
-        return "#e8eef7"
-    t = max(0.0, min(1.0, (costo - minimo) / (maximo - minimo)))
-    # Azul claro -> amarillo -> rojo claro.
-    if t < 0.5:
-        r = int(220 + (255 - 220) * (t / 0.5))
-        g = int(235 + (242 - 235) * (t / 0.5))
-        b = int(255 + (180 - 255) * (t / 0.5))
-    else:
-        r = int(255 + (255 - 255) * ((t - 0.5) / 0.5))
-        g = int(242 + (170 - 242) * ((t - 0.5) / 0.5))
-        b = int(180 + (170 - 180) * ((t - 0.5) / 0.5))
-    return f"#{r:02x}{g:02x}{b:02x}"
+COLOR_BADGE = {
+    "inicio": COLORES["inicio"],
+    "destino": COLORES["destino"],
+    "entrega": COLORES["entrega"],
+    "estacion": COLORES["estacion"],
+}
 
 
 class VisualizadorCuadricula(tk.Canvas):
@@ -80,7 +80,6 @@ class VisualizadorCuadricula(tk.Canvas):
     def establecer_resaltados(
         self, resaltados: dict[tuple[int, int], tuple[str, str]]
     ) -> None:
-        """Marca celdas con ``(color, etiqueta)`` para explicar acciones."""
         self.resaltados = dict(resaltados)
         self.redibujar()
 
@@ -97,103 +96,133 @@ class VisualizadorCuadricula(tk.Canvas):
             return fila, columna
         return None
 
+    # ------------------------------------------------------------------
+    # Dibujo
+    # ------------------------------------------------------------------
+    def _centro(self, fila: int, columna: int) -> tuple[float, float]:
+        return (
+            columna * self.tamano + self.tamano / 2,
+            fila * self.tamano + self.tamano / 2,
+        )
+
+    def _dibujar_indicador(
+        self, fila: int, columna: int, clave: str, texto: str
+    ) -> None:
+        x1 = columna * self.tamano
+        y1 = fila * self.tamano
+        color = COLOR_BADGE.get(clave, "#374151")
+        # Pequeña insignia en la esquina superior izquierda.
+        self.create_rectangle(
+            x1 + 1,
+            y1 + 1,
+            x1 + 1 + max(14, 7 * len(texto)),
+            y1 + 14,
+            fill=color,
+            outline=color,
+        )
+        self.create_text(
+            x1 + 4,
+            y1 + 7,
+            text=texto,
+            anchor="w",
+            font=("Segoe UI", 7, "bold"),
+            fill="white",
+        )
+
     def redibujar(self) -> None:
         self.delete("all")
-        e = self.escenario
-        costos = [c.costo for fila in e.celdas for c in fila if c.transitable]
-        minimo = min(costos) if costos else 1.0
-        maximo = max(costos) if costos else 1.0
-        for f in range(e.filas):
-            for c in range(e.columnas):
-                celda = e.celdas[f][c]
-                x1 = c * self.tamano
-                y1 = f * self.tamano
+        escenario = self.escenario
+        for fila in range(escenario.filas):
+            for columna in range(escenario.columnas):
+                celda = escenario.celdas[fila][columna]
+                x1 = columna * self.tamano
+                y1 = fila * self.tamano
                 x2 = x1 + self.tamano
                 y2 = y1 + self.tamano
-                if not celda.transitable:
+
+                if not celda.transitable or celda.tipo == "obstaculo":
                     relleno = COLORES["obstaculo"]
-                elif celda.tipo == "inicio":
-                    relleno = COLORES["inicio"]
-                elif celda.tipo == "destino":
-                    relleno = COLORES["destino"]
-                elif celda.tipo == "entrega":
-                    relleno = COLORES["entrega"]
                 else:
-                    relleno = _color_costo(celda.costo, minimo, maximo)
+                    relleno = COLORES_TERRENO.get(celda.terreno, COLORES_TERRENO["normal"])
                 self.create_rectangle(
                     x1, y1, x2, y2, fill=relleno, outline=COLORES["grid"], width=1
                 )
-                color_texto = "white" if not celda.transitable else "#1f2933"
-                if celda.tipo in {"obstaculo"}:
+
+                if not celda.transitable or celda.tipo == "obstaculo":
                     self.create_text(
-                        (x1 + x2) / 2,
-                        (y1 + y2) / 2,
-                        text=celda.etiqueta or "#",
+                        *self._centro(fila, columna),
+                        text="#",
                         font=("Segoe UI", 12, "bold"),
                         fill="white",
                     )
-                elif celda.tipo in {"inicio", "destino", "entrega"}:
-                    self.create_text(
-                        (x1 + x2) / 2,
-                        (y1 + y2) / 2 - 1,
-                        text=celda.etiqueta,
-                        font=("Segoe UI", 10, "bold"),
-                        fill=color_texto,
-                    )
-                    self.create_text(
-                        x2 - 3,
-                        y2 - 3,
-                        text=f"{celda.costo:g}",
-                        anchor="se",
-                        font=("Segoe UI", 7),
-                        fill=color_texto,
-                    )
-                else:
-                    self.create_text(
-                        (x1 + x2) / 2,
-                        (y1 + y2) / 2,
-                        text=f"{celda.costo:g}",
-                        font=("Segoe UI", 8),
-                        fill="#334e68",
-                    )
+                    continue
+
+                # Único texto interno permitido: el factor de resistencia.
+                self.create_text(
+                    *self._centro(fila, columna),
+                    text=f"{celda.factor_resistencia:g}",
+                    font=("Segoe UI", 8),
+                    fill="#1f2933",
+                )
+
+                if celda.tipo == "inicio":
+                    self._dibujar_indicador(fila, columna, "inicio", "S")
+                elif celda.tipo == "destino":
+                    self._dibujar_indicador(fila, columna, "destino", "G")
+                elif celda.tipo == "entrega":
+                    self._dibujar_indicador(fila, columna, "entrega", celda.etiqueta or "E")
+                elif celda.tipo == "estacion":
+                    self._dibujar_indicador(fila, columna, "estacion", "F")
+
         for (fila, columna), (color, etiqueta) in self.resaltados.items():
-            if not e.dentro(fila, columna):
+            if not escenario.dentro(fila, columna):
                 continue
-            x1 = columna * self.tamano + 2
-            y1 = fila * self.tamano + 2
-            x2 = (columna + 1) * self.tamano - 2
-            y2 = (fila + 1) * self.tamano - 2
-            self.create_rectangle(x1, y1, x2, y2, outline=color, width=3)
+            self.create_rectangle(
+                columna * self.tamano + 2,
+                fila * self.tamano + 2,
+                (columna + 1) * self.tamano - 2,
+                (fila + 1) * self.tamano - 2,
+                outline=color,
+                width=3,
+            )
             if etiqueta:
                 self.create_text(
-                    x2 - 3,
-                    y1 + 2,
+                    (columna + 1) * self.tamano - 3,
+                    fila * self.tamano + 2,
                     text=etiqueta,
                     anchor="ne",
                     font=("Segoe UI", 7, "bold"),
                     fill=color,
                 )
-        for nombre, color, camino in self.rutas:
-            if len(camino) < 2:
-                if camino:
-                    f, c = camino[0]
-                    self.create_oval(
-                        c * self.tamano + self.tamano * 0.35,
-                        f * self.tamano + self.tamano * 0.35,
-                        c * self.tamano + self.tamano * 0.65,
-                        f * self.tamano + self.tamano * 0.65,
-                        outline=color,
-                        width=3,
-                    )
+
+        for _nombre, color, camino in self.rutas:
+            if not camino:
                 continue
-            puntos = []
+            if len(camino) == 1:
+                f, c = camino[0]
+                self.create_oval(
+                    c * self.tamano + self.tamano * 0.35,
+                    f * self.tamano + self.tamano * 0.35,
+                    c * self.tamano + self.tamano * 0.65,
+                    f * self.tamano + self.tamano * 0.65,
+                    outline=color,
+                    width=3,
+                )
+                continue
+            puntos: list[float] = []
             for f, c in camino:
                 puntos.extend(
                     [c * self.tamano + self.tamano / 2, f * self.tamano + self.tamano / 2]
                 )
             self.create_line(
-                *puntos, fill=color, width=3, arrow=tk.LAST, smooth=False, capstyle=tk.ROUND
+                *puntos,
+                fill=color,
+                width=3,
+                arrow=tk.LAST,
+                smooth=False,
+                capstyle=tk.ROUND,
             )
+
         if self.seleccion:
             f, c = self.seleccion
             self.create_rectangle(

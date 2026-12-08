@@ -57,7 +57,7 @@ def validar_factibilidad(
     Para hasta 7 entregas se exploran todas las permutaciones; para más se
     combinan heurísticas constructivas con muestreo aleatorio reproducible.
     Así se detectan tanto la falta de conectividad como recursos imposibles
-    (capacidad, combustible, tiempo o presupuesto).
+    (capacidad, combustible o reserva de seguridad).
     """
     from algoritmos.comun import PlanificadorRutas
 
@@ -93,7 +93,7 @@ def validar_factibilidad(
     if validas == 0:
         errores.append(
             "No se encontró ninguna planificación factible con los recursos y "
-            "restricciones actuales. Revise capacidad, combustible, tiempo y presupuesto."
+            "restricciones actuales. Revise capacidad, combustible y reserva."
         )
         advertencias.append(
             "La exploración de factibilidad no encontró soluciones válidas; "

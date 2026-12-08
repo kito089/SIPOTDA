@@ -51,11 +51,10 @@ def guardar_escenario(
 ) -> Path:
     """Serializa y guarda un escenario.
 
-    Antes de escribir se ejecuta la validación estructural; un escenario
-    inválido no debe persistirse silenciosamente.
+    El guardado no impone factibilidad: es válido conservar un escenario en
+    construcción (por ejemplo, el escenario de demostración sin solución).  La
+    validación estructural y de recursos se ejecuta al cargar y antes de
+    planificar, donde sí bloquea la ejecución.
     """
-    errores = escenario.validar()
-    if errores:
-        raise ValueError("No se puede guardar un escenario inválido: " + "; ".join(errores))
     escenario.meta["ultima_modificacion"] = datetime.now().isoformat(timespec="seconds")
     return guardar_json(escenario.a_dict(), ruta, sobrescribir=sobrescribir)

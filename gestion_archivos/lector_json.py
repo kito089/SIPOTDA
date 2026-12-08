@@ -49,7 +49,10 @@ def cargar_escenario(ruta: str | Path, validar: bool = True) -> Escenario:
 
 
 def cargar_parametros(ruta: str | Path) -> dict:
+    """Carga parámetros y los completa con los valores predeterminados."""
+    from configuracion.parametros import combinar_parametros
+
     datos = cargar_json(ruta)
     if not isinstance(datos, dict) or not datos:
         raise ErrorArchivo("El archivo de parámetros está vacío o mal formado.")
-    return datos
+    return combinar_parametros(datos)

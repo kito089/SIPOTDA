@@ -1,5 +1,5 @@
 {
-  "esquema": "sipotda.escenario/1",
+  "esquema": "sipotda.escenario/2",
   "id": "bloqueado",
   "nombre": "Escenario sin solución (demostración)",
   "filas": 12,
@@ -18,27 +18,21 @@
       "nombre": "E1",
       "fila": 1,
       "columna": 5,
-      "demanda": 2.0,
-      "tarifa": 60.0,
-      "prioridad": 1
+      "demanda": 2.0
     },
     {
       "id": 2,
       "nombre": "E2",
       "fila": 5,
       "columna": 5,
-      "demanda": 2.0,
-      "tarifa": 60.0,
-      "prioridad": 1
+      "demanda": 2.0
     },
     {
       "id": 3,
       "nombre": "E3",
       "fila": 9,
       "columna": 5,
-      "demanda": 2.0,
-      "tarifa": 60.0,
-      "prioridad": 1
+      "demanda": 2.0
     }
   ],
   "obstaculos": [
@@ -91,217 +85,1219 @@
       11
     ]
   ],
-  "recursos": {
-    "combustible": {
-      "nombre": "combustible",
-      "cantidad": 200.0,
-      "unidad": "unidades",
-      "consumo_por_paso": 1.0,
-      "descripcion": ""
+  "estaciones": [],
+  "parametros": {
+    "vehiculo": {
+      "capacidad_carga": 1000.0,
+      "carga_inicial": 500.0,
+      "capacidad_tanque": 60.0,
+      "combustible_inicial": 45.0,
+      "reserva_seguridad": 5.0,
+      "velocidad_promedio": 40.0
     },
-    "capacidad": {
-      "nombre": "capacidad",
-      "cantidad": 10.0,
-      "unidad": "unidades",
-      "consumo_por_paso": 0.0,
-      "descripcion": ""
+    "astar": {
+      "lambda": 0.5,
+      "tiempo_referencia": 100.0,
+      "combustible_referencia": 10.0
     },
-    "tiempo": {
-      "nombre": "tiempo",
-      "cantidad": 200.0,
-      "unidad": "pasos",
-      "consumo_por_paso": 1.0,
-      "descripcion": ""
+    "algoritmo_genetico": {
+      "tamano_poblacion": 50,
+      "generaciones": 100,
+      "prob_cruza": 0.8,
+      "prob_mutacion": 0.1,
+      "tamano_torneo": 3,
+      "elitismo": 2,
+      "semilla": 42,
+      "max_evaluaciones": 20000
     },
-    "presupuesto": {
-      "nombre": "presupuesto",
-      "cantidad": 300.0,
-      "unidad": "monetarias",
-      "consumo_por_paso": 0.0,
-      "descripcion": ""
+    "mlp": {
+      "n_oculto": 12,
+      "learning_rate": 0.05,
+      "epocas": 400,
+      "lote_tamanio": 32,
+      "semilla": 42,
+      "muestras": 4000
     }
   },
-  "competidor": {
-    "nombre": "BloqueoTotal",
-    "factor_costo": 1.0,
-    "factor_presupuesto": 1.0,
-    "celdas_bloqueadas": [],
-    "descripcion": "Muro completo"
+  "meta": {
+    "ultima_modificacion": "2026-12-08T13:31:55"
   },
-  "restricciones": {
-    "permitir_diagonal": false,
-    "factor_costo_diagonal": 1.414213562
-  },
-  "tarifa_por_unidad": 60.0,
-  "meta": {},
-  "costos": [
+  "celdas": [
     [
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "inicio",
+        "etiqueta": "S"
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      }
     ],
     [
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "entrega",
+        "etiqueta": "E1"
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      }
     ],
     [
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      }
     ],
     [
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      }
     ],
     [
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      }
     ],
     [
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "entrega",
+        "etiqueta": "E2"
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      }
     ],
     [
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": false,
+        "tipo": "obstaculo",
+        "etiqueta": "#"
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": false,
+        "tipo": "obstaculo",
+        "etiqueta": "#"
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": false,
+        "tipo": "obstaculo",
+        "etiqueta": "#"
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": false,
+        "tipo": "obstaculo",
+        "etiqueta": "#"
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": false,
+        "tipo": "obstaculo",
+        "etiqueta": "#"
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": false,
+        "tipo": "obstaculo",
+        "etiqueta": "#"
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": false,
+        "tipo": "obstaculo",
+        "etiqueta": "#"
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": false,
+        "tipo": "obstaculo",
+        "etiqueta": "#"
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": false,
+        "tipo": "obstaculo",
+        "etiqueta": "#"
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": false,
+        "tipo": "obstaculo",
+        "etiqueta": "#"
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": false,
+        "tipo": "obstaculo",
+        "etiqueta": "#"
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": false,
+        "tipo": "obstaculo",
+        "etiqueta": "#"
+      }
     ],
     [
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      }
     ],
     [
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      }
     ],
     [
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "entrega",
+        "etiqueta": "E3"
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      }
     ],
     [
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      }
     ],
     [
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "destino",
+        "etiqueta": "G"
+      }
     ]
   ]
 }

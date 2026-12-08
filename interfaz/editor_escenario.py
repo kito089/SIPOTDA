@@ -1,4 +1,9 @@
-"""Editor interactivo de escenarios sobre la cuadrícula."""
+"""Editor interactivo de escenarios sobre la cuadrícula.
+
+La zona de edición ocupa la parte izquierda de la ventana.  Debajo del mapa se
+muestra la leyenda; no existe ningún panel de "Información" adicional.  Cada
+celda se colorea según su terreno y solo muestra su factor de resistencia.
+"""
 
 from __future__ import annotations
 
@@ -7,22 +12,62 @@ from tkinter import messagebox, simpledialog, ttk
 from typing import Callable
 
 from gestion_archivos.validar_escenario import validar_factibilidad
-from interfaz.componentes import COLORES, escribir_texto, texto_solo_lectura
+from interfaz.componentes import (
+    COLORES,
+    COLORES_TERRENO,
+    ETIQUETAS_TERRENO,
+    escribir_texto,
+)
 from interfaz.visualizador import VisualizadorCuadricula
+from modelos.celda import RESISTENCIA_POR_TERRENO, TERRENOS_VALIDOS
 from modelos.escenario import Escenario
 
 
 MODOS = {
-    "seleccionar": "Seleccionar / mover elementos",
+    "seleccionar": "Seleccionar / mover",
     "inicio": "Colocar inicio",
     "destino": "Colocar destino",
-    "entrega": "Añadir / Quitar entrega",
-    "obstaculo": "Añadir / Quitar obstáculo",
+    "entrega": "Añadir / quitar entrega",
+    "estacion": "Añadir / quitar estación",
+    "obstaculo": "Añadir / quitar obstáculo",
 }
 
 
+def aplicar_caracteristicas_celda(
+    escenario: Escenario,
+    fila: int,
+    columna: int,
+    terreno: str,
+    factor_resistencia: float,
+    congestion: float,
+    es_obstaculo: bool,
+) -> None:
+    """Aplica cambios validados a una celda (usado por el diálogo y las pruebas)."""
+    terreno = str(terreno).strip().lower()
+    if terreno not in TERRENOS_VALIDOS:
+        raise ValueError(f"Terreno no válido: {terreno!r}")
+    factor = float(factor_resistencia)
+    if factor <= 0:
+        raise ValueError("El factor de resistencia debe ser positivo.")
+    congestion = float(congestion)
+    if not 0.0 <= congestion <= 1.0:
+        raise ValueError("La congestión debe estar entre 0 y 1.")
+
+    celda = escenario.obtener_celda(fila, columna)
+    if es_obstaculo:
+        if (fila, columna) not in escenario.obstaculos:
+            escenario.agregar_obstaculo(fila, columna)
+        return
+    if (fila, columna) in escenario.obstaculos:
+        escenario.quitar_obstaculo(fila, columna)
+    celda.terreno = terreno
+    celda.factor_resistencia = factor
+    celda.congestion = congestion
+    escenario.recalcular_tipos()
+
+
 class EditorEscenario(ttk.Frame):
-    """Cuadrícula interactiva con edición de escenario y costos."""
+    """Cuadrícula interactiva con edición de terreno, elementos y entregas."""
 
     def __init__(
         self,
@@ -41,7 +86,6 @@ class EditorEscenario(ttk.Frame):
         self._presionada: tuple[int, int] | None = None
         self._habilitado = True
         self._construir()
-        self._refrescar_info()
         self._redibujar()
 
     # ------------------------------------------------------------------
@@ -49,12 +93,11 @@ class EditorEscenario(ttk.Frame):
     # ------------------------------------------------------------------
     def _construir(self) -> None:
         self.columnconfigure(0, weight=1)
-        self.rowconfigure(1, weight=0)
 
         marco_herramientas = ttk.LabelFrame(
             self, text="Herramientas de edición", padding=6
         )
-        marco_herramientas.grid(row=0, column=0, sticky="ew", pady=(0, 8))
+        marco_herramientas.grid(row=0, column=0, sticky="ew", pady=(0, 6))
 
         fila_modos = ttk.Frame(marco_herramientas)
         fila_modos.pack(fill="x")
@@ -65,13 +108,13 @@ class EditorEscenario(ttk.Frame):
                 value=clave,
                 variable=self.modo,
                 command=self._cambiar_modo,
-            ).pack(side="left", padx=(0, 12), pady=1)
+            ).pack(side="left", padx=(0, 10), pady=1)
 
         fila_acciones = ttk.Frame(marco_herramientas)
         fila_acciones.pack(fill="x", pady=(6, 0))
         ttk.Label(
             fila_acciones,
-            text="Doble clic: editar costo o entrega.",
+            text="Doble clic sobre una celda: editar terreno, resistencia y congestión.",
         ).pack(side="left")
         ttk.Button(
             fila_acciones, text="Validar factibilidad", command=self.validar_completa
@@ -82,11 +125,10 @@ class EditorEscenario(ttk.Frame):
 
         marco_cuadricula = ttk.LabelFrame(self, text="Cuadrícula logística", padding=4)
         marco_cuadricula.grid(row=1, column=0, sticky="nsew")
-        marco_cuadricula.columnconfigure(1, weight=1)
         self.visualizador = VisualizadorCuadricula(
             marco_cuadricula, self.escenario, tamano_celda=38
         )
-        self.visualizador.grid(row=0, column=0, sticky="nw")
+        self.visualizador.pack(anchor="w")
         self.visualizador.bind("<ButtonPress-1>", self._presionar)
         self.visualizador.bind("<B1-Motion>", self._mover)
         self.visualizador.bind("<ButtonRelease-1>", self._soltar)
@@ -94,35 +136,47 @@ class EditorEscenario(ttk.Frame):
         self.visualizador.bind("<Motion>", self._mover_raton)
 
         self.var_coord = tk.StringVar(value="Celda: -")
-        ttk.Label(marco_cuadricula, textvariable=self.var_coord).grid(
-            row=1, column=0, sticky="w", pady=(4, 0)
+        ttk.Label(marco_cuadricula, textvariable=self.var_coord).pack(
+            anchor="w", pady=(4, 0)
         )
 
-        panel = ttk.Frame(marco_cuadricula)
-        panel.grid(row=0, column=1, rowspan=2, sticky="nsew", padx=(12, 0))
-        ttk.Label(panel, text="Información", font=("Segoe UI", 10, "bold")).pack(anchor="w")
-        self.info = texto_solo_lectura(panel, alto=14)
-        self.info.pack(fill="both", expand=True, pady=2)
+        self._crear_leyenda()
 
-        leyenda = ttk.LabelFrame(panel, text="Leyenda", padding=4)
-        leyenda.pack(fill="x", pady=(6, 0))
-        for texto, color in (
-            ("Inicio (S)", COLORES["inicio"]),
-            ("Destino (G)", COLORES["destino"]),
-            ("Entrega (E)", COLORES["entrega"]),
-            ("Obstáculo (#)", COLORES["obstaculo"]),
-        ):
-            fila = ttk.Frame(leyenda)
-            fila.pack(anchor="w", fill="x")
-            tk.Label(fila, text="  ", background=color, width=3, relief="solid", borderwidth=1).pack(
-                side="left", padx=(0, 4)
-            )
-            ttk.Label(fila, text=texto).pack(side="left")
+        self.var_resumen = tk.StringVar()
         ttk.Label(
-            leyenda,
-            text="Arrastre los elementos en modo Seleccionar.",
-            wraplength=230,
-        ).pack(anchor="w", pady=(4, 0))
+            self, textvariable=self.var_resumen, foreground="#52606d", wraplength=720
+        ).grid(row=3, column=0, sticky="w", pady=(6, 0))
+        self._actualizar_resumen()
+
+    def _crear_leyenda(self) -> None:
+        leyenda = ttk.LabelFrame(self, text="Leyenda", padding=6)
+        leyenda.grid(row=2, column=0, sticky="ew", pady=(6, 0))
+        for columna in range(3):
+            leyenda.columnconfigure(columna, weight=1)
+
+        elementos = [
+            ("normal", ETIQUETAS_TERRENO["normal"], COLORES_TERRENO["normal"]),
+            ("carretera", ETIQUETAS_TERRENO["carretera"], COLORES_TERRENO["carretera"]),
+            ("dificil", ETIQUETAS_TERRENO["dificil"], COLORES_TERRENO["dificil"]),
+            ("inicio", "Inicio (S)", COLORES["inicio"]),
+            ("destino", "Destino (G)", COLORES["destino"]),
+            ("entrega", "Entrega (E)", COLORES["entrega"]),
+            ("estacion", "Estación de combustible (F)", COLORES["estacion"]),
+            ("obstaculo", "Obstáculo (#)", COLORES["obstaculo"]),
+        ]
+        for indice, (_clave, texto, color) in enumerate(elementos):
+            fila, columna = divmod(indice, 3)
+            marco = ttk.Frame(leyenda)
+            marco.grid(row=fila, column=columna, sticky="w", padx=4, pady=2)
+            tk.Label(
+                marco,
+                text="  ",
+                background=color,
+                width=3,
+                relief="solid",
+                borderwidth=1,
+            ).pack(side="left", padx=(0, 4))
+            ttk.Label(marco, text=texto).pack(side="left")
 
     # ------------------------------------------------------------------
     # Estado y dibujo
@@ -132,7 +186,7 @@ class EditorEscenario(ttk.Frame):
         self.seleccion = None
         self._arrastre = None
         self.visualizador.establecer_escenario(escenario)
-        self._refrescar_info()
+        self._actualizar_resumen()
         self._redibujar()
 
     def obtener_escenario(self) -> Escenario:
@@ -172,30 +226,15 @@ class EditorEscenario(ttk.Frame):
         self.visualizador.seleccion = self.seleccion
         self.visualizador.redibujar()
 
-    def _refrescar_info(self) -> None:
-        e = self.escenario
-        demanda = sum(x.demanda for x in e.entregas)
-        lineas = [
-            e.resumen(),
-            f"Demanda total: {demanda:g}",
-            f"Capacidad: {e.limite_recurso('capacidad'):g}",
-            f"Combustible: {e.limite_recurso('combustible'):g}",
-            f"Tiempo: {e.limite_recurso('tiempo'):g}",
-            f"Presupuesto: {e.limite_recurso('presupuesto'):g}",
-            f"Movimiento diagonal: {'sí' if e.permitir_diagonal else 'no'}",
-            f"Competidor: {e.competidor.get('nombre', 'n/d')}",
-            "",
-        ]
-        errores = e.validar()
-        if errores:
-            lineas.append("ERRORES ESTRUCTURALES:")
-            lineas.extend(f"- {error}" for error in errores)
-        else:
-            lineas.append("Estructura válida. Use 'Validar factibilidad' para probar recursos.")
-        escribir_texto(self.info, "\n".join(lineas))
+    def _actualizar_resumen(self) -> None:
+        escenario = self.escenario
+        demanda = sum(entrega.demanda for entrega in escenario.entregas)
+        self.var_resumen.set(
+            f"{escenario.resumen()} | demanda total={demanda:g} kg"
+        )
 
     def _notificar_cambio(self) -> None:
-        self._refrescar_info()
+        self._actualizar_resumen()
         self._redibujar()
         if self.al_cambiar:
             self.al_cambiar()
@@ -234,15 +273,15 @@ class EditorEscenario(ttk.Frame):
         if modo == "entrega":
             self._alternar_entrega(*celda)
             return
+        if modo == "estacion":
+            self._alternar_estacion(*celda)
+            return
         if modo == "obstaculo":
             self._alternar_obstaculo(*celda)
             return
 
         tipo, id_elemento = self._elemento_en(*celda)
-        if tipo != "vacio":
-            self._arrastre = (tipo, id_elemento, celda)
-        else:
-            self._arrastre = None
+        self._arrastre = (tipo, id_elemento, celda) if tipo != "vacio" else None
         self._redibujar()
 
     def _mover(self, evento) -> None:
@@ -251,9 +290,7 @@ class EditorEscenario(ttk.Frame):
             self.var_coord.set(f"Celda: {celda}")
 
     def _soltar(self, evento) -> None:
-        if not self._habilitado:
-            return
-        if self.modo.get() != "seleccionar":
+        if not self._habilitado or self.modo.get() != "seleccionar":
             self._arrastre = None
             return
         if not self._arrastre:
@@ -270,6 +307,9 @@ class EditorEscenario(ttk.Frame):
                 self.escenario.mover_destino(*destino)
             elif tipo == "entrega" and id_elemento is not None:
                 self.escenario.mover_entrega(id_elemento, *destino)
+            elif tipo == "estacion":
+                self.escenario.quitar_estacion(*origen)
+                self.escenario.agregar_estacion(*destino)
             elif tipo == "obstaculo":
                 self._mover_obstaculo(origen, destino)
             else:
@@ -293,10 +333,10 @@ class EditorEscenario(ttk.Frame):
         tipo, id_elemento = self._elemento_en(*celda)
         if tipo == "entrega" and id_elemento is not None:
             self._editar_entrega(id_elemento)
-        elif tipo in {"inicio", "destino", "vacio"}:
-            self._editar_costo(celda)
         elif tipo == "obstaculo":
-            self._estado("Un obstáculo no tiene costo operativo editable; quite el obstáculo primero.")
+            self._estado("Un obstáculo no tiene terreno editable; retírelo primero.")
+        else:
+            self._editar_caracteristicas_celda(celda)
 
     # ------------------------------------------------------------------
     # Acciones de edición
@@ -309,6 +349,8 @@ class EditorEscenario(ttk.Frame):
         for entrega in self.escenario.entregas:
             if entrega.posicion == (fila, columna):
                 return "entrega", entrega.id
+        if (fila, columna) in self.escenario.estaciones:
+            return "estacion", None
         if (fila, columna) in self.escenario.obstaculos:
             return "obstaculo", None
         return "vacio", None
@@ -350,8 +392,8 @@ class EditorEscenario(ttk.Frame):
     def _agregar_entrega(self, fila: int, columna: int) -> None:
         demanda = simpledialog.askfloat(
             "Nueva entrega",
-            f"Demanda de la entrega en ({fila}, {columna}):",
-            initialvalue=4.0,
+            f"Demanda de la entrega en ({fila}, {columna}) [kg]:",
+            initialvalue=120.0,
             minvalue=0.0,
             parent=self,
         )
@@ -364,6 +406,20 @@ class EditorEscenario(ttk.Frame):
             messagebox.showwarning("Entrega inválida", str(exc))
             return
         self._estado(f"Entrega añadida en ({fila}, {columna}).")
+        self._notificar_cambio()
+
+    def _alternar_estacion(self, fila: int, columna: int) -> None:
+        try:
+            if (fila, columna) in self.escenario.estaciones:
+                self.escenario.quitar_estacion(fila, columna)
+                self._estado(f"Estación retirada de ({fila}, {columna}).")
+            else:
+                self.escenario.agregar_estacion(fila, columna)
+                self._estado(f"Estación añadida en ({fila}, {columna}).")
+        except (ValueError, IndexError) as exc:
+            self._estado(str(exc))
+            messagebox.showwarning("Estación inválida", str(exc))
+            return
         self._notificar_cambio()
 
     def _alternar_obstaculo(self, fila: int, columna: int) -> None:
@@ -394,31 +450,124 @@ class EditorEscenario(ttk.Frame):
             self.escenario.agregar_obstaculo(*origen)
             raise
 
-    def _editar_costo(self, celda: tuple[int, int]) -> None:
+    # ------------------------------------------------------------------
+    # Diálogo de características de celda
+    # ------------------------------------------------------------------
+    def _editar_caracteristicas_celda(self, celda: tuple[int, int]) -> None:
         fila, columna = celda
         if not self.escenario.es_transitable(fila, columna):
             messagebox.showwarning(
                 "Celda no transitable",
-                "Quite el obstáculo antes de editar el costo de esta celda.",
+                "Quite el obstáculo antes de editar el terreno de esta celda.",
             )
             return
-        actual = self.escenario.obtener_costo(fila, columna)
-        nuevo = simpledialog.askfloat(
-            "Editar costo",
-            f"Nuevo costo para ({fila}, {columna}):",
-            initialvalue=actual,
-            minvalue=0.001,
-            parent=self,
+        dialogo, _aceptar, _cancelar = self._construir_dialogo_celda(fila, columna)
+        dialogo.wait_window()
+
+    def _construir_dialogo_celda(
+        self, fila: int, columna: int
+    ) -> tuple[tk.Toplevel, ttk.Button, ttk.Button]:
+        """Construye el diálogo de edición y devuelve sus botones.
+
+        Se separa de :meth:`_editar_caracteristicas_celda` para poder probar
+        que el botón Cancelar está visible y que cancelar no guarda cambios.
+        """
+        actual = self.escenario.obtener_celda(fila, columna)
+        dialogo = tk.Toplevel(self)
+        dialogo.title(f"Editar celda ({fila}, {columna})")
+        dialogo.geometry("430x330")
+        dialogo.minsize(430, 330)
+        dialogo.transient(self.winfo_toplevel())
+        dialogo.grab_set()
+        dialogo.columnconfigure(0, weight=1)
+        dialogo.rowconfigure(0, weight=1)
+
+        contenido = ttk.Frame(dialogo, padding=14)
+        contenido.grid(row=0, column=0, sticky="nsew")
+        contenido.columnconfigure(1, weight=1)
+
+        terreno_var = tk.StringVar(value=actual.terreno)
+        factor_var = tk.StringVar(value=f"{actual.factor_resistencia:g}")
+        congestion_var = tk.StringVar(value=f"{actual.congestion:g}")
+
+        ttk.Label(contenido, text="Tipo de terreno:").grid(
+            row=0, column=0, sticky="w", pady=(0, 6)
         )
-        if nuevo is None:
-            return
-        try:
-            self.escenario.establecer_costo(fila, columna, nuevo)
-        except (ValueError, IndexError) as exc:
-            messagebox.showwarning("Costo inválido", str(exc))
-            return
-        self._estado(f"Costo de ({fila}, {columna}) actualizado a {nuevo:g}.")
-        self._notificar_cambio()
+        combo = ttk.Combobox(
+            contenido,
+            textvariable=terreno_var,
+            values=list(TERRENOS_VALIDOS),
+            state="readonly",
+        )
+        combo.grid(row=0, column=1, sticky="ew", pady=(0, 6))
+
+        ttk.Label(contenido, text="Factor de resistencia:").grid(
+            row=1, column=0, sticky="w", pady=(0, 6)
+        )
+        ttk.Entry(contenido, textvariable=factor_var).grid(
+            row=1, column=1, sticky="ew", pady=(0, 6)
+        )
+
+        ttk.Label(contenido, text="Congestión (0-1):").grid(
+            row=2, column=0, sticky="w", pady=(0, 6)
+        )
+        ttk.Entry(contenido, textvariable=congestion_var).grid(
+            row=2, column=1, sticky="ew", pady=(0, 6)
+        )
+
+        ttk.Label(
+            contenido,
+            text=(
+                "El color de la celda se actualiza según el terreno. El único "
+                "texto que se dibuja dentro es el factor de resistencia."
+            ),
+            wraplength=380,
+            foreground="#52606d",
+        ).grid(row=3, column=0, columnspan=2, sticky="w", pady=(4, 0))
+
+        def al_cambiar_terreno(_evento=None) -> None:
+            sugerido = RESISTENCIA_POR_TERRENO.get(terreno_var.get(), 1.0)
+            factor_var.set(f"{sugerido:g}")
+
+        combo.bind("<<ComboboxSelected>>", al_cambiar_terreno)
+
+        def aceptar() -> None:
+            try:
+                aplicar_caracteristicas_celda(
+                    escenario=self.escenario,
+                    fila=fila,
+                    columna=columna,
+                    terreno=terreno_var.get(),
+                    factor_resistencia=float(factor_var.get().replace(",", ".")),
+                    congestion=float(congestion_var.get().replace(",", ".")),
+                    es_obstaculo=False,
+                )
+            except (ValueError, IndexError, tk.TclError) as exc:
+                messagebox.showerror("Datos inválidos", str(exc), parent=dialogo)
+                return
+            dialogo.destroy()
+            self._notificar_cambio()
+
+        def cancelar() -> None:
+            # No guarda nada: la celda conserva exactamente sus valores previos.
+            dialogo.destroy()
+
+        botones = ttk.Frame(dialogo, padding=(14, 10, 14, 14))
+        botones.grid(row=1, column=0, sticky="ew")
+        botones.columnconfigure(0, weight=1)
+        botones.columnconfigure(1, weight=1)
+        boton_aceptar = ttk.Button(
+            botones, text="Aceptar", command=aceptar, width=14
+        )
+        boton_aceptar.grid(row=0, column=0, padx=(0, 6), sticky="e")
+        boton_cancelar = ttk.Button(
+            botones, text="Cancelar", command=cancelar, width=14
+        )
+        boton_cancelar.grid(row=0, column=1, padx=(6, 0), sticky="w")
+
+        dialogo.protocol("WM_DELETE_WINDOW", cancelar)
+        dialogo.update_idletasks()
+        return dialogo, boton_aceptar, boton_cancelar
 
     def _editar_entrega(self, id_entrega: int) -> None:
         entrega = self.escenario.obtener_entrega(id_entrega)
@@ -434,7 +583,7 @@ class EditorEscenario(ttk.Frame):
             return
         demanda = simpledialog.askfloat(
             "Editar entrega",
-            "Demanda (unidades):",
+            "Demanda (kg):",
             initialvalue=entrega.demanda,
             minvalue=0.0,
             parent=self,
@@ -456,7 +605,7 @@ class EditorEscenario(ttk.Frame):
             messagebox.showerror("Escenario inválido", mensaje)
         else:
             messagebox.showinfo("Validación", "La estructura del escenario es válida.")
-        self._refrescar_info()
+        self._actualizar_resumen()
         return errores
 
     def validar_completa(self) -> dict:
@@ -469,7 +618,7 @@ class EditorEscenario(ttk.Frame):
             f"Órdenes evaluadas: {resultado['evaluadas']}",
         ]
         if resultado["mejor_costo"] is not None:
-            lineas.append(f"Mejor costo encontrado: {resultado['mejor_costo']:.2f}")
+            lineas.append(f"Mejor costo encontrado: {resultado['mejor_costo']:.4f}")
             lineas.append(f"Mejor orden: {resultado['mejor_orden']}")
         if resultado["errores"]:
             lineas.append("\nErrores:")
@@ -478,7 +627,6 @@ class EditorEscenario(ttk.Frame):
             lineas.append("\nAdvertencias:")
             lineas.extend(f"- {aviso}" for aviso in resultado["advertencias"])
         texto = "\n".join(lineas)
-        escribir_texto(self.info, texto)
         self._estado("Validación de factibilidad completada.")
         if resultado["hay_solucion"] and not resultado["errores"]:
             messagebox.showinfo("Factibilidad", texto)

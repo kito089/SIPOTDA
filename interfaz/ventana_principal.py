@@ -1,4 +1,13 @@
-"""Ventana principal de SIPOTDA."""
+"""Ventana principal de SIPOTDA.
+
+Distribución de la pestaña "Escenario":
+
+- izquierda: mapa 12x12 y, justo debajo, la leyenda;
+- derecha: panel de configuración con pestañas de vehículo y modelos.
+
+No existe un panel de "Información" separado ni configuraciones debajo del
+mapa.  La ejecución corre en segundo plano para no bloquear la interfaz.
+"""
 
 from __future__ import annotations
 
@@ -12,22 +21,24 @@ import traceback
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from experimentos.ejecutar_experimentos import (
-    DIR_CSV,
-    DIR_GRAFICAS,
-    _combinar_parametros,
-    ejecutar_todo,
+from experimentos.ejecutar_experimentos import DIR_CSV, DIR_GRAFICAS, ejecutar_todo
+from experimentos.modelo_mlp import (
+    ESTADO_CARGADO,
+    ESTADO_ERROR,
+    ESTADO_ENTRENANDO,
+    ESTADO_NO_CARGADO,
+    ESTADO_TERMINADO,
+    RUTA_MODELO,
+    cargar_modelo,
+    entrenar_modelo,
+    estado_modelo,
 )
-from gestion_archivos.errores import (
-    ErrorArchivo,
-    ErrorSobrescritura,
-    ErrorValidacion,
-)
+from gestion_archivos.errores import ErrorArchivo, ErrorSobrescritura, ErrorValidacion
 from gestion_archivos.exportar_resultados import exportar_resultados_csv
 from gestion_archivos.guardar_escenario import guardar_escenario
-from gestion_archivos.lector_json import cargar_escenario, cargar_parametros
+from gestion_archivos.lector_json import cargar_escenario
 from gestion_archivos.validar_escenario import validar_factibilidad
-from interfaz.componentes import COLORES, MarcoDesplazable
+from interfaz.componentes import COLORES
 from interfaz.editor_escenario import EditorEscenario
 from interfaz.panel_configuracion import PanelConfiguracion
 from interfaz.panel_resultados import PanelResultados
@@ -40,8 +51,8 @@ class VentanaPrincipal(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title("SIPOTDA - Optimización logística")
-        self.geometry("1360x900")
-        self.minsize(1080, 720)
+        self.geometry("1380x900")
+        self.minsize(1100, 720)
         self.configure(background=COLORES["fondo"])
         self._configurar_estilo()
 
@@ -56,16 +67,18 @@ class VentanaPrincipal(tk.Tk):
         self._error_inicial: str | None = None
         self._botones: list[ttk.Button] = []
 
-        self.parametros = self._cargar_parametros_iniciales()
         self.escenario = self._cargar_escenario_inicial()
-        self.resultados_actuales = []
-        self.juego_actual = None
-        self.adversaria_actual = None
-        self.plan_actual = None
+        self.parametros = self.escenario.configuracion()
+        self.modelo = self._cargar_modelo_inicial()
+        self.resultados_actuales: list = []
+        self.plan_actual: dict | None = None
 
         self._construir_interfaz()
+        self._actualizar_estado_mlp_inicial()
         self._actualizar_titulo()
-        self._set_estado("Listo. Edite el escenario y pulse Ejecutar para correr todos los módulos.")
+        self._set_estado(
+            "Listo. Edite el escenario, configure vehículo y modelos, y pulse Ejecutar."
+        )
         self.protocol("WM_DELETE_WINDOW", self._cerrar)
         if self._error_inicial:
             self.after(
@@ -92,26 +105,51 @@ class VentanaPrincipal(tk.Tk):
         estilo.configure("TNotebook.Tab", padding=(12, 5))
         self.option_add("*Font", ("Segoe UI", 9))
 
-    def _cargar_parametros_iniciales(self) -> dict:
-        ruta = self.dir_configuracion / "parametros.json"
-        datos = {}
-        if ruta.exists():
-            try:
-                datos = cargar_parametros(ruta)
-            except ErrorArchivo as exc:
-                self._error_inicial = f"No se pudo cargar la configuración: {exc}"
-        return _combinar_parametros(datos)
-
     def _cargar_escenario_inicial(self) -> Escenario:
         ruta = self.dir_escenarios / "escenario_predeterminado.json"
         try:
-            return cargar_escenario(ruta)
+            escenario = cargar_escenario(ruta, validar=False)
         except (ErrorArchivo, ErrorValidacion, ValueError, OSError) as exc:
             self._error_inicial = (
                 f"No se pudo cargar el escenario predeterminado: {exc}. "
                 "Se abrió un escenario vacío."
             )
             return Escenario.crear_vacio()
+        errores = escenario.validar()
+        if errores:
+            self._error_inicial = (
+                "El escenario predeterminado tiene problemas:\n- "
+                + "\n- ".join(errores)
+            )
+        return escenario
+
+    def _cargar_modelo_inicial(self):
+        if not Path(RUTA_MODELO).exists():
+            return None
+        try:
+            return cargar_modelo(RUTA_MODELO)
+        except Exception as exc:
+            self._error_inicial = (
+                f"No se pudo cargar el modelo MLP guardado: {exc}. "
+                "Entre o reentre el modelo desde el panel derecho."
+            )
+            return None
+
+    def _actualizar_estado_mlp_inicial(self) -> None:
+        info = estado_modelo(RUTA_MODELO)
+        if self.modelo is not None:
+            self.panel_config.actualizar_mlp(
+                ESTADO_CARGADO,
+                f"Modelo cargado desde {Path(RUTA_MODELO).name}.",
+                self.modelo.metricas,
+            )
+        elif info["estado"] == ESTADO_ERROR:
+            self.panel_config.actualizar_mlp(ESTADO_ERROR, info["etiqueta"])
+        else:
+            self.panel_config.actualizar_mlp(
+                ESTADO_NO_CARGADO,
+                "No hay modelo cargado. Use 'Entrenar / Reentrenar modelo'.",
+            )
 
     def _construir_interfaz(self) -> None:
         self._crear_menu()
@@ -127,19 +165,13 @@ class VentanaPrincipal(tk.Tk):
         barra = tk.Menu(self)
         archivo = tk.Menu(barra, tearoff=0)
         archivo.add_command(
-            label="Nuevo escenario",
-            accelerator="Ctrl+N",
-            command=self._nuevo_escenario,
+            label="Nuevo escenario", accelerator="Ctrl+N", command=self._nuevo_escenario
         )
         archivo.add_command(
-            label="Abrir escenario...",
-            accelerator="Ctrl+O",
-            command=self._abrir_escenario,
+            label="Abrir escenario...", accelerator="Ctrl+O", command=self._abrir_escenario
         )
         archivo.add_separator()
-        archivo.add_command(
-            label="Guardar", accelerator="Ctrl+S", command=self._guardar
-        )
+        archivo.add_command(label="Guardar", accelerator="Ctrl+S", command=self._guardar)
         archivo.add_separator()
         archivo.add_command(
             label="Exportar resultados CSV...", command=self._exportar_resultados
@@ -153,9 +185,7 @@ class VentanaPrincipal(tk.Tk):
 
         ejecucion = tk.Menu(barra, tearoff=0)
         ejecucion.add_command(
-            label="Ejecutar todos los módulos",
-            accelerator="F5",
-            command=self._ejecutar,
+            label="Ejecutar planificación", accelerator="F5", command=self._ejecutar
         )
         barra.add_cascade(label="Ejecución", menu=ejecucion)
 
@@ -178,16 +208,16 @@ class VentanaPrincipal(tk.Tk):
             self._botones.append(boton)
         ttk.Separator(barra, orient="vertical").pack(side="left", fill="y", padx=8)
         self.btn_ejecutar = ttk.Button(
-            barra,
-            text="Ejecutar todos los módulos",
-            command=self._ejecutar,
+            barra, text="Ejecutar", command=self._ejecutar
         )
         self.btn_ejecutar.pack(side="left", padx=2)
         self._botones.append(self.btn_ejecutar)
         ttk.Label(
             barra,
-            text="Valida el escenario y ejecuta heurísticas, búsqueda local, "
-            "metaheurísticas, juego, adversaria y planificación.",
+            text=(
+                "Valida la configuración y ejecuta MLP + A* + algoritmo genético "
+                "con gestión de combustible."
+            ),
             foreground="#52606d",
         ).pack(side="left", padx=10)
 
@@ -197,22 +227,34 @@ class VentanaPrincipal(tk.Tk):
 
         self.tab_escenario = ttk.Frame(self.notebook)
         self.notebook.add(self.tab_escenario, text="Escenario")
-        self.marco_escenario = MarcoDesplazable(self.tab_escenario)
-        self.marco_escenario.pack(fill="both", expand=True)
+        cuerpo = ttk.Frame(self.tab_escenario)
+        cuerpo.pack(fill="both", expand=True)
+        cuerpo.columnconfigure(0, weight=1)
+        cuerpo.columnconfigure(1, weight=0, minsize=390)
+        cuerpo.rowconfigure(0, weight=1)
+
+        izquierda = ttk.Frame(cuerpo)
+        izquierda.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+        izquierda.rowconfigure(0, weight=1)
+        izquierda.columnconfigure(0, weight=1)
         self.editor = EditorEscenario(
-            self.marco_escenario.interior,
+            izquierda,
             self.escenario,
             al_cambiar=self._al_cambiar_escenario,
             al_estado=self._set_estado,
         )
-        self.editor.pack(fill="x", expand=False)
+        self.editor.grid(row=0, column=0, sticky="nsew")
+
+        derecha = ttk.Frame(cuerpo)
+        derecha.grid(row=0, column=1, sticky="nsew")
         self.panel_config = PanelConfiguracion(
-            self.marco_escenario.interior,
+            derecha,
             self.escenario,
             self.parametros,
             al_aplicar=self._al_aplicar_configuracion,
+            al_entrenar=self._entrenar_modelo,
         )
-        self.panel_config.pack(fill="x", expand=False, pady=(8, 0))
+        self.panel_config.pack(fill="both", expand=True)
 
         self.tab_resultados = ttk.Frame(self.notebook)
         self.notebook.add(self.tab_resultados, text="Resultados")
@@ -251,15 +293,9 @@ class VentanaPrincipal(tk.Tk):
         self._actualizar_titulo()
 
     def _al_cambiar_escenario(self) -> None:
-        tenia_resultados = bool(
-            self.resultados_actuales
-            or self.juego_actual
-            or self.adversaria_actual
-            or self.plan_actual
-        )
         self._marcar_modificado()
         self.editor.limpiar_rutas()
-        if tenia_resultados:
+        if self.resultados_actuales or self.plan_actual:
             self._limpiar_resultados()
             self._set_estado(
                 "Escenario modificado: los resultados anteriores se descartaron."
@@ -268,21 +304,16 @@ class VentanaPrincipal(tk.Tk):
             self._set_estado("Escenario modificado.")
 
     def _al_aplicar_configuracion(self) -> None:
-        tenia_resultados = bool(
-            self.resultados_actuales
-            or self.juego_actual
-            or self.adversaria_actual
-            or self.plan_actual
-        )
         self._marcar_modificado()
-        self.editor.establecer_escenario(self.escenario)
+        self.parametros = self.escenario.configuracion()
         self.panel_resultados.establecer_escenario(self.escenario)
-        if tenia_resultados:
+        if self.resultados_actuales or self.plan_actual:
             self._limpiar_resultados()
         self._set_estado("Configuración aplicada al escenario.")
 
     def _reemplazar_escenario(self, escenario: Escenario, ruta: Path | None) -> None:
         self.escenario = escenario
+        self.parametros = escenario.configuracion()
         self.ruta_actual = ruta
         self._modificado = False
         self.editor.establecer_escenario(escenario)
@@ -294,8 +325,6 @@ class VentanaPrincipal(tk.Tk):
 
     def _limpiar_resultados(self) -> None:
         self.resultados_actuales = []
-        self.juego_actual = None
-        self.adversaria_actual = None
         self.plan_actual = None
         self.panel_resultados.limpiar()
         self.editor.limpiar_rutas()
@@ -328,11 +357,21 @@ class VentanaPrincipal(tk.Tk):
         if not ruta:
             return
         try:
-            escenario = cargar_escenario(ruta)
+            escenario = cargar_escenario(ruta, validar=False)
         except (ErrorArchivo, ErrorValidacion, ValueError) as exc:
             messagebox.showerror("No se pudo abrir", str(exc))
             return
         self._reemplazar_escenario(escenario, Path(ruta))
+        errores = escenario.validar()
+        if errores:
+            messagebox.showwarning(
+                "Escenario abierto con advertencias",
+                "El escenario se abrió, pero no puede planificarse todavía:\n\n- "
+                + "\n- ".join(errores),
+            )
+            self._set_estado(
+                "Escenario abierto con errores de validación; corrija el mapa antes de ejecutar."
+            )
 
     def _guardar(self) -> None:
         if self._tarea_activa:
@@ -365,9 +404,10 @@ class VentanaPrincipal(tk.Tk):
     def _exportar_resultados(self) -> None:
         if not self.resultados_actuales:
             messagebox.showinfo(
-                "Sin resultados", "Ejecute todos los módulos para generar resultados."
+                "Sin resultados", "Ejecute la planificación para generar resultados."
             )
             return
+        DIR_CSV.mkdir(parents=True, exist_ok=True)
         ruta = filedialog.asksaveasfilename(
             title="Exportar resultados",
             initialdir=str(DIR_CSV),
@@ -393,11 +433,11 @@ class VentanaPrincipal(tk.Tk):
     # ------------------------------------------------------------------
     # Ejecución asíncrona
     # ------------------------------------------------------------------
-    def _preparar_ejecucion(self) -> tuple[Escenario, dict] | None:
+    def _preparar_ejecucion(self):
         errores_config = self.panel_config.aplicar_a_escenario()
         if errores_config:
             messagebox.showerror(
-                "Configuración inválida", "\n".join(errores_config)
+                "Configuración inválida", "Corrija los campos:\n\n- " + "\n- ".join(errores_config)
             )
             return None
         errores = self.escenario.validar()
@@ -405,6 +445,13 @@ class VentanaPrincipal(tk.Tk):
             messagebox.showerror(
                 "Escenario inválido",
                 "Corrija el escenario:\n\n- " + "\n- ".join(errores),
+            )
+            return None
+        if self.modelo is None:
+            messagebox.showerror(
+                "Modelo MLP no cargado",
+                "La planificación requiere un modelo MLP entrenado. Use el botón "
+                "'Entrenar / Reentrenar modelo' del panel derecho y vuelva a intentarlo.",
             )
             return None
         factibilidad = validar_factibilidad(self.escenario)
@@ -416,15 +463,12 @@ class VentanaPrincipal(tk.Tk):
                 + (f"\n\n{detalle}" if detalle else ""),
             )
             return None
-        try:
-            self.parametros = _combinar_parametros(
-                self.panel_config.obtener_parametros()
-            )
-        except ValueError as exc:
-            messagebox.showerror("Parámetros inválidos", str(exc))
-            return None
-        self.panel_config.parametros = self.parametros
-        return self.escenario.clonar(), copy.deepcopy(self.parametros)
+        self.parametros = self.escenario.configuracion()
+        return (
+            self.escenario.clonar(),
+            copy.deepcopy(self.parametros),
+            self.modelo,
+        )
 
     def _iniciar_tarea(self, descripcion: str, funcion, al_completar) -> None:
         if self._tarea_activa:
@@ -491,7 +535,7 @@ class VentanaPrincipal(tk.Tk):
             self._set_estado("Error al mostrar resultados.")
 
     # ------------------------------------------------------------------
-    # Algoritmos y experimentos
+    # Algoritmos, entrenamiento y resultados
     # ------------------------------------------------------------------
     def _ejecutar(self) -> None:
         if self._tarea_activa:
@@ -499,20 +543,13 @@ class VentanaPrincipal(tk.Tk):
         preparado = self._preparar_ejecucion()
         if preparado is None:
             return
-        escenario, parametros = preparado
-        experimentos = parametros["experimentos"]
-        repeticiones = int(experimentos["repeticiones_metaheuristicas"])
-        inicios = int(experimentos["num_inicios_hill"])
-        profundidades = list(experimentos["profundidades_adversarias"])
+        escenario, parametros, modelo = preparado
         self._iniciar_tarea(
-            "Ejecutando todos los módulos (heurísticas, Hill Climbing, "
-            "metaheurísticas, juego, adversaria y planificación)...",
+            "Ejecutando planificación (MLP + A* + algoritmo genético + combustible)...",
             lambda: ejecutar_todo(
                 escenario,
                 parametros=parametros,
-                repeticiones=repeticiones,
-                num_inicios=inicios,
-                profundidades=profundidades,
+                modelo=modelo,
                 generar_graficas=True,
                 guardar=True,
             ),
@@ -520,26 +557,22 @@ class VentanaPrincipal(tk.Tk):
         )
 
     def _mostrar_experimento(self, datos: dict) -> None:
-        self.resultados_actuales = datos["resultados"]
-        self.juego_actual = datos["juego"]
-        self.adversaria_actual = datos["adversaria"]
-        self.plan_actual = datos["plan"]
+        self.resultados_actuales = datos.get("resultados", [])
+        self.plan_actual = datos.get("plan")
         archivos = datos.get("archivos", {})
         self.panel_resultados.mostrar_todo(
             self.resultados_actuales,
-            juego=self.juego_actual,
-            adversaria=self.adversaria_actual,
             plan=self.plan_actual,
             escenario=self.escenario,
-            graficas=archivos.get("graficas", []),
+            graficas=datos.get("graficas", []),
+            metricas_mlp=datos.get("metricas_mlp"),
         )
         self.notebook.select(self.tab_resultados)
         errores = datos.get("errores", [])
         self._set_estado(
             f"Ejecución completada en {datos.get('tiempo_total', 0.0):.2f} s. "
-            f"Resultados: {archivos.get('resultados_completos')} | "
-            f"Plan: {archivos.get('planificacion')} | "
-            f"Gráficas: {len(archivos.get('graficas', []))}."
+            f"Plan: {archivos.get('planificacion', 'n/d')} | "
+            f"Gráficas: {len(datos.get('graficas', []))}."
             + (f" Errores parciales: {len(errores)}." if errores else "")
         )
         if errores:
@@ -549,33 +582,65 @@ class VentanaPrincipal(tk.Tk):
                 + "\n- ".join(errores),
             )
 
+    def _entrenar_modelo(self, parametros: dict) -> None:
+        if self._tarea_activa:
+            messagebox.showinfo(
+                "Tarea en curso", "Espere a que termine la ejecución actual."
+            )
+            return
+        self.panel_config.actualizar_mlp(
+            ESTADO_ENTRENANDO, "Generando dataset y entrenando el modelo..."
+        )
+        self._iniciar_tarea(
+            "Entrenando el modelo MLP (dataset, normalización, entrenamiento y prueba)...",
+            lambda: entrenar_modelo(
+                parametros,
+                RUTA_MODELO,
+                al_estado=lambda estado, detalle: None,
+            ),
+            self._mostrar_entrenamiento,
+        )
+
+    def _mostrar_entrenamiento(self, modelo) -> None:
+        self.modelo = modelo
+        self.panel_config.actualizar_mlp(
+            ESTADO_TERMINADO,
+            f"Modelo guardado en {Path(RUTA_MODELO).name}.",
+            modelo.metricas,
+        )
+        self._set_estado("Modelo MLP entrenado, evaluado y guardado correctamente.")
+        messagebox.showinfo(
+            "Modelo entrenado",
+            "El modelo MLP se entrenó y guardó con sus normalizadores y métricas. "
+            "Ya puede ejecutar la planificación.",
+        )
+
     # ------------------------------------------------------------------
     # Ayuda y cierre
     # ------------------------------------------------------------------
     def _guia(self) -> None:
         messagebox.showinfo(
             "Guía rápida",
-            "1. Edite la cuadrícula: elija una herramienta y haga clic. Las "
-            "herramientas de entrega y obstáculo añaden o quitan según el estado "
-            "de la celda; el doble clic edita costos o entregas.\n"
-            "2. Ajuste recursos, competidor, algoritmos y experimentos en la "
-            "configuración situada bajo la cuadrícula y pulse 'Aplicar al escenario'.\n"
-            "3. Pulse 'Ejecutar todos los módulos' para correr heurísticas, "
-            "búsqueda local, metaheurísticas, juego estratégico, búsqueda "
-            "adversaria y planificación final.\n"
-            "4. Revise Resumen, Ejecuciones, Rutas, Gráficas, Acciones, Juego, "
-            "Adversaria y Plan final.\n"
-            "5. Guarde el escenario; si ya tiene ruta asociada se sobrescribe sin "
-            "pedir confirmación.",
+            "1. Edite la cuadrícula: elija una herramienta y haga clic. El doble "
+            "clic abre el editor de terreno, resistencia y congestión de la celda.\n"
+            "2. Ajuste el vehículo y los modelos en el panel derecho y pulse "
+            "'Aplicar al escenario'.\n"
+            "3. Si el MLP no está cargado, use 'Entrenar / Reentrenar modelo'.\n"
+            "4. Pulse 'Ejecutar' para correr MLP + A* + algoritmo genético con "
+            "gestión de combustible.\n"
+            "5. Revise las pestañas Resumen, Rutas y Gráficas de Resultados.\n"
+            "6. Guarde el escenario con Ctrl+S.",
         )
 
     def _acerca_de(self) -> None:
         messagebox.showinfo(
             "Acerca de SIPOTDA",
-            "SIPOTDA: sistema de optimización logística con Greedy/A*, "
-            "Hill Climbing, recocido simulado, algoritmo genético, teoría de "
-            "juegos y Minimax/alfa-beta.\n\nImplementación en Python con Tkinter, "
-            "sin bibliotecas de optimización externas.",
+            "SIPOTDA: sistema de optimización logística sobre una cuadrícula "
+            "12x12.\n\nArquitectura: MLP para estimar tiempo y combustible, A* "
+            "para rutas de menor costo y algoritmo genético para el orden de "
+            "entregas, con FuelManager para recargas.\n\nImplementado en Python "
+            "con Tkinter, NumPy y Matplotlib, sin bibliotecas de optimización "
+            "externas.",
         )
 
     def _cerrar(self) -> None:

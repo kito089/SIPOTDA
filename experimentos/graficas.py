@@ -1,33 +1,18 @@
-"""Gráficas generadas exclusivamente a partir de CSV experimentales."""
+"""Gráficas generadas exclusivamente con los datos reales de una ejecución."""
 
 from __future__ import annotations
 
-from collections import defaultdict
 from pathlib import Path
-from typing import Iterable
 
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-from experimentos.metricas import (  # noqa: E402
-    a_float,
-    a_bool,
-    historial_de_fila,
-    parametros_de_fila,
-    resumir_desde_csv,
-)
-from gestion_archivos.exportar_resultados import leer_resultados_csv  # noqa: E402
+from modelos.resultados import ResultadoEjecucion  # noqa: E402
+from modelos.solucion import Solucion  # noqa: E402
 
-
-def _cargar(fuentes: Iterable[str | Path]) -> list[dict]:
-    filas: list[dict] = []
-    for fuente in fuentes:
-        filas.extend(leer_resultados_csv(fuente))
-    if not filas:
-        raise ValueError("No hay datos CSV para graficar.")
-    return filas
+DIR_GRAFICAS = Path(__file__).resolve().parent.parent / "resultados" / "graficas"
 
 
 def _guardar(fig, ruta: Path) -> Path:
@@ -38,250 +23,127 @@ def _guardar(fig, ruta: Path) -> Path:
     return ruta
 
 
-def _resumen_costos(filas: list[dict]) -> list[dict]:
-    filas_validas = []
-    for fila in filas:
-        if "costo" not in fila or not a_bool(fila.get("exito", "True")):
-            continue
-        if a_float(fila.get("costo")) is not None:
-            filas_validas.append(fila)
-    return resumir_desde_csv(filas_validas)
+def _historial_aptitudes(resultado: ResultadoEjecucion) -> list[float]:
+    metricas = resultado.metricas or {}
+    aptitudes = metricas.get("historial_aptitudes") or []
+    if aptitudes:
+        return [float(valor) for valor in aptitudes]
+    objetivos = metricas.get("historial_objetivos") or []
+    return [1.0 / (1.0 + max(0.0, float(valor))) for valor in objetivos]
 
 
-def grafica_costos_por_algoritmo(filas: list[dict], ruta: Path) -> Path:
-    resumen = [f for f in _resumen_costos(filas) if a_float(f["costo_promedio"]) is not None]
-    if not resumen:
-        raise ValueError("No hay costos válidos para graficar.")
-    nombres = [f["algoritmo"] for f in resumen]
-    promedios = [f["costo_promedio"] for f in resumen]
-    mejores = [f["costo_mejor"] for f in resumen]
-    fig, ax = plt.subplots(figsize=(10, 5.5))
-    x = range(len(nombres))
-    ax.bar([i - 0.2 for i in x], promedios, width=0.4, label="Promedio", color="#4472c4")
-    ax.bar([i + 0.2 for i in x], mejores, width=0.4, label="Mejor", color="#ed7d31")
-    ax.set_xticks(list(x))
-    ax.set_xticklabels(nombres, rotation=20, ha="right")
-    ax.set_ylabel("Costo")
-    ax.set_title("Costo por algoritmo")
-    ax.legend()
-    ax.grid(axis="y", alpha=0.3)
-    return _guardar(fig, ruta)
-
-
-def grafica_tiempos_por_algoritmo(filas: list[dict], ruta: Path) -> Path:
-    resumen = [f for f in _resumen_costos(filas) if a_float(f["tiempo_promedio"]) is not None]
-    if not resumen:
-        raise ValueError("No hay tiempos válidos para graficar.")
-    fig, ax = plt.subplots(figsize=(10, 5))
-    ax.bar(
-        [f["algoritmo"] for f in resumen],
-        [f["tiempo_promedio"] for f in resumen],
-        color="#70ad47",
-    )
-    ax.set_ylabel("Segundos")
-    ax.set_title("Tiempo promedio de ejecución")
-    ax.tick_params(axis="x", rotation=20)
-    ax.grid(axis="y", alpha=0.3)
-    return _guardar(fig, ruta)
-
-
-def grafica_nodos_expandidos(filas: list[dict], ruta: Path) -> Path:
-    resumen = [
-        f
-        for f in _resumen_costos(filas)
-        if a_float(f["nodos_expandidos_promedio"]) is not None
-        and f["nodos_expandidos_promedio"] > 0
-    ]
-    if not resumen:
-        raise ValueError("No hay nodos expandidos para graficar.")
-    fig, ax = plt.subplots(figsize=(10, 5))
-    ax.bar(
-        [f["algoritmo"] for f in resumen],
-        [f["nodos_expandidos_promedio"] for f in resumen],
-        color="#a5a5a5",
-    )
-    ax.set_ylabel("Nodos expandidos (promedio)")
-    ax.set_title("Nodos expandidos por algoritmo")
-    ax.tick_params(axis="x", rotation=20)
-    ax.grid(axis="y", alpha=0.3)
-    return _guardar(fig, ruta)
-
-
-def grafica_evaluaciones(filas: list[dict], ruta: Path) -> Path:
-    resumen = [
-        f
-        for f in _resumen_costos(filas)
-        if a_float(f["evaluaciones_promedio"]) is not None
-        and f["evaluaciones_promedio"] > 0
-    ]
-    if not resumen:
-        raise ValueError("No hay evaluaciones para graficar.")
-    fig, ax = plt.subplots(figsize=(10, 5))
-    ax.bar(
-        [f["algoritmo"] for f in resumen],
-        [f["evaluaciones_promedio"] for f in resumen],
-        color="#7030a0",
-    )
-    ax.set_ylabel("Evaluaciones de la función objetivo (promedio)")
-    ax.set_title("Evaluaciones por algoritmo")
-    ax.tick_params(axis="x", rotation=20)
-    ax.grid(axis="y", alpha=0.3)
-    return _guardar(fig, ruta)
-
-
-def grafica_distribucion_costos(filas: list[dict], ruta: Path) -> Path:
-    grupos: dict[str, list[float]] = defaultdict(list)
-    for fila in filas:
-        if a_bool(fila.get("exito", "True")):
-            costo = a_float(fila.get("costo"))
-            if costo is not None:
-                grupos[fila.get("algoritmo", "")].append(costo)
-    datos = [(nombre, valores) for nombre, valores in grupos.items() if valores]
-    if not datos:
-        raise ValueError("No hay distribuciones de costo para graficar.")
-    fig, ax = plt.subplots(figsize=(10, 5.5))
-    try:
-        ax.boxplot(
-            [valores for _, valores in datos],
-            tick_labels=[nombre for nombre, _ in datos],
-        )
-    except TypeError:
-        # Compatibilidad con versiones anteriores de matplotlib.
-        ax.boxplot(
-            [valores for _, valores in datos],
-            labels=[nombre for nombre, _ in datos],
-        )
-    ax.set_ylabel("Costo")
-    ax.set_title("Distribución del costo por algoritmo")
-    ax.tick_params(axis="x", rotation=20)
-    ax.grid(axis="y", alpha=0.3)
-    return _guardar(fig, ruta)
-
-
-def grafica_convergencia(filas: list[dict], ruta: Path) -> Path:
-    grupos: dict[str, list[list[float]]] = defaultdict(list)
-    for fila in filas:
-        historial = historial_de_fila(fila)
-        if len(historial) >= 2:
-            grupos[fila.get("algoritmo", "")].append(historial)
-    if not grupos:
-        raise ValueError("No hay historiales de convergencia para graficar.")
-    fig, ax = plt.subplots(figsize=(10, 5.5))
-    for algoritmo, historiales in grupos.items():
-        longitud = min(len(h) for h in historiales)
-        if longitud < 2:
-            continue
-        promedio = [
-            sum(h[i] for h in historiales) / len(historiales) for i in range(longitud)
-        ]
-        ax.plot(range(longitud), promedio, label=algoritmo)
-    ax.set_xlabel("Iteración / generación / nivel de temperatura")
-    ax.set_ylabel("Mejor costo")
-    ax.set_title("Convergencia promedio (datos CSV)")
-    ax.legend()
-    ax.grid(alpha=0.3)
-    return _guardar(fig, ruta)
-
-
-def grafica_minimax_vs_alfa(filas: list[dict], ruta: Path) -> Path:
-    registros = []
-    for fila in filas:
-        # Formato del CSV comparativo generado por experimento_adversario.
-        if "nodos_minimax" in fila or "nodos_alfa_beta" in fila:
-            profundidad = a_float(fila.get("profundidad"), 0.0) or 0.0
-            nodos_minimax = a_float(fila.get("nodos_minimax"))
-            nodos_alfa = a_float(fila.get("nodos_alfa_beta"))
-            if nodos_minimax is not None:
-                registros.append(
-                    {
-                        "algoritmo": "minimax",
-                        "nodos": nodos_minimax,
-                        "profundidad": int(profundidad),
-                    }
-                )
-            if nodos_alfa is not None:
-                registros.append(
-                    {
-                        "algoritmo": "alfa-beta",
-                        "nodos": nodos_alfa,
-                        "profundidad": int(profundidad),
-                    }
-                )
-            continue
-        # Formato de resultados generales con una columna algoritmo.
-        nombre = fila.get("algoritmo", "")
-        if "minimax" not in nombre.lower():
-            continue
-        nodos = a_float(fila.get("nodos_visitados"), a_float(fila.get("nodos_minimax")))
-        if nodos is None:
-            continue
-        parametros = parametros_de_fila(fila)
-        profundidad = a_float(fila.get("profundidad"), parametros.get("profundidad"))
-        registros.append(
-            {
-                "algoritmo": "alfa-beta" if "alfa" in nombre.lower() else "minimax",
-                "nodos": nodos,
-                "profundidad": int(profundidad) if profundidad else 0,
-            }
-        )
-    if not registros:
-        raise ValueError("No hay datos de Minimax/alfa-beta para graficar.")
-    profundidades = sorted({r["profundidad"] for r in registros}) or [0]
-    fig, ax = plt.subplots(figsize=(10, 5))
-    ancho = 0.35
-    x = range(len(profundidades))
-    for desplazamiento, algoritmo, color in (
-        (-ancho / 2, "minimax", "#c00000"),
-        (ancho / 2, "alfa-beta", "#2e75b6"),
-    ):
-        valores = []
-        for profundidad in profundidades:
-            nodos = [
-                r["nodos"]
-                for r in registros
-                if r["algoritmo"] == algoritmo and r["profundidad"] == profundidad
-            ]
-            valores.append(nodos[0] if nodos else 0)
-        ax.bar(
-            [i + desplazamiento for i in x],
-            valores,
-            width=ancho,
-            label=algoritmo,
-            color=color,
-        )
-    ax.set_xticks(list(x))
-    ax.set_xticklabels([str(p) for p in profundidades])
-    ax.set_xlabel("Profundidad de búsqueda")
-    ax.set_ylabel("Nodos visitados")
-    ax.set_title("Minimax vs. poda alfa-beta")
-    ax.legend()
-    ax.grid(axis="y", alpha=0.3)
-    return _guardar(fig, ruta)
-
-
-def generar_todas_las_graficas(
-    fuentes: str | Path | Iterable[str | Path],
-    directorio_salida: str | Path,
+def generar_graficas_planificacion(
+    solucion: Solucion,
+    resultado: ResultadoEjecucion,
+    directorio: str | Path | None = None,
 ) -> list[Path]:
-    """Genera todas las gráficas posibles y devuelve las rutas creadas."""
-    if isinstance(fuentes, (str, Path)):
-        fuentes = [fuentes]
-    filas = _cargar(fuentes)
-    salida = Path(directorio_salida)
-    salida.mkdir(parents=True, exist_ok=True)
-    tareas = [
-        ("costos_por_algoritmo.png", grafica_costos_por_algoritmo),
-        ("tiempos_por_algoritmo.png", grafica_tiempos_por_algoritmo),
-        ("nodos_expandidos.png", grafica_nodos_expandidos),
-        ("evaluaciones.png", grafica_evaluaciones),
-        ("distribucion_costos.png", grafica_distribucion_costos),
-        ("convergencia.png", grafica_convergencia),
-        ("minimax_vs_alfa_beta.png", grafica_minimax_vs_alfa),
-    ]
-    generadas: list[Path] = []
-    for nombre, funcion in tareas:
-        try:
-            generadas.append(funcion(filas, salida / nombre))
-        except (ValueError, IndexError, KeyError):
-            continue
-    return generadas
+    """Genera y guarda las gráficas obligatorias de la planificación.
+
+    - mejor aptitud por generación;
+    - evolución acumulada de tiempo y combustible por trayecto;
+    - tiempo y combustible de cada trayecto.
+    """
+    destino = Path(directorio or DIR_GRAFICAS)
+    destino.mkdir(parents=True, exist_ok=True)
+    rutas: list[Path] = []
+
+    # 1. Mejor aptitud por generación.
+    aptitudes = _historial_aptitudes(resultado)
+    if aptitudes:
+        fig, eje = plt.subplots(figsize=(7, 4))
+        eje.plot(range(len(aptitudes)), aptitudes, color="#1f4e79", linewidth=2)
+        eje.set_title("Mejor aptitud por generación")
+        eje.set_xlabel("Generación")
+        eje.set_ylabel("Aptitud = 1 / (1 + costo objetivo)")
+        eje.grid(True, alpha=0.3)
+        rutas.append(_guardar(fig, destino / "mejor_aptitud_por_generacion.png"))
+
+    tramos = list(solucion.rutas)
+    if tramos:
+        indices = list(range(1, len(tramos) + 1))
+        tiempos = [max(0.0, tramo.tiempo) for tramo in tramos]
+        combustibles = [max(0.0, tramo.combustible) for tramo in tramos]
+
+        # 2. Evolución acumulada por trayecto.
+        fig, ejes = plt.subplots(2, 1, figsize=(8, 6), sharex=True)
+        acumulado_tiempo: list[float] = []
+        acumulado_combustible: list[float] = []
+        total_t = 0.0
+        total_c = 0.0
+        for tiempo, combustible in zip(tiempos, combustibles):
+            total_t += tiempo
+            total_c += combustible
+            acumulado_tiempo.append(total_t)
+            acumulado_combustible.append(total_c)
+        ejes[0].plot(indices, acumulado_tiempo, color="#1f4e79", marker="o")
+        ejes[0].set_ylabel("Tiempo acumulado (min)")
+        ejes[0].grid(True, alpha=0.3)
+        ejes[0].set_title("Evolución acumulada de tiempo y combustible")
+        ejes[1].plot(indices, acumulado_combustible, color="#b26a00", marker="o")
+        ejes[1].set_ylabel("Combustible acumulado (L)")
+        ejes[1].set_xlabel("Trayecto")
+        ejes[1].grid(True, alpha=0.3)
+        rutas.append(_guardar(fig, destino / "evolucion_tiempo_combustible.png"))
+
+        # 3. Tiempo y combustible por trayecto.
+        fig, eje = plt.subplots(figsize=(8, 4))
+        eje.bar([i - 0.2 for i in indices], tiempos, width=0.4, label="Tiempo (min)", color="#1f4e79")
+        eje.set_ylabel("Tiempo (min)")
+        eje.set_xlabel("Trayecto")
+        eje.set_xticks(indices)
+        segundo = eje.twinx()
+        segundo.bar([i + 0.2 for i in indices], combustibles, width=0.4, label="Combustible (L)", color="#b26a00")
+        segundo.set_ylabel("Combustible (L)")
+        lineas, etiquetas = eje.get_legend_handles_labels()
+        lineas2, etiquetas2 = segundo.get_legend_handles_labels()
+        eje.legend(lineas + lineas2, etiquetas + etiquetas2, loc="upper right")
+        eje.set_title("Tiempo y combustible por trayecto")
+        rutas.append(_guardar(fig, destino / "tiempo_combustible_por_trayecto.png"))
+
+        # 4. Evolución real del nivel de combustible (consumos y recargas).
+        capacidad = float(getattr(solucion, "capacidad_tanque", 0.0) or 0.0)
+        reserva = float(getattr(solucion, "reserva_seguridad", 0.0) or 0.0)
+        niveles = [float(getattr(solucion, "combustible_inicial", 0.0) or 0.0)]
+        etiquetas = ["Inicio"]
+        for indice, tramo in enumerate(tramos, start=1):
+            niveles.append(float(tramo.nivel_despues))
+            etiquetas.append(f"T{indice}")
+            if tramo.recarga and tramo.recarga_litros > 1e-9:
+                niveles.append(float(tramo.nivel_tras_recarga))
+                etiquetas.append(f"R{indice}")
+        if niveles[0] > 0.0 or any(valor > 0.0 for valor in niveles[1:]):
+            fig, eje = plt.subplots(figsize=(8, 4))
+            eje.plot(
+                range(len(niveles)),
+                niveles,
+                color="#1f4e79",
+                marker="o",
+                linewidth=2,
+                label="Nivel del tanque (L)",
+            )
+            if capacidad > 0:
+                eje.axhline(
+                    capacidad,
+                    color="#555555",
+                    linestyle="--",
+                    linewidth=1,
+                    label=f"Capacidad ({capacidad:g} L)",
+                )
+            if reserva > 0:
+                eje.axhline(
+                    reserva,
+                    color="#b00020",
+                    linestyle=":",
+                    linewidth=1.5,
+                    label=f"Reserva ({reserva:g} L)",
+                )
+            eje.set_xticks(range(len(niveles)))
+            eje.set_xticklabels(etiquetas, rotation=45, ha="right", fontsize=8)
+            eje.set_xlabel("Desplazamiento (T) y recarga (R)")
+            eje.set_ylabel("Combustible (L)")
+            eje.set_title("Evolución del combustible durante la ruta")
+            eje.grid(True, alpha=0.3)
+            eje.legend(loc="best")
+            rutas.append(_guardar(fig, destino / "evolucion_combustible.png"))
+
+    return rutas

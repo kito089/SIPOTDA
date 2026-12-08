@@ -1,34 +1,38 @@
-"""Escenario logístico compartido: cuadrícula, recursos y competidor."""
+"""Escenario logístico: cuadrícula, entregas, estaciones y parámetros.
+
+El escenario es la única fuente de verdad del entorno.  Cada celda almacena
+características del terreno (no costos fijos) y los parámetros del vehículo,
+A* y del algoritmo genético se guardan junto al escenario para poder
+reproducir una planificación.
+"""
 
 from __future__ import annotations
 
 import math
 from collections import deque
 from dataclasses import dataclass, field
-from typing import Iterator
+
+from configuracion.parametros import combinar_parametros, validar_parametros
 
 from .celda import Celda
 from .entrega import Entrega
-from .recurso import Recurso
 
 
-DIRECCIONES_RECTAS = [(-1, 0), (1, 0), (0, -1), (0, 1)]
-DIRECCIONES_DIAGONALES = [(-1, -1), (-1, 1), (1, -1), (1, 1)]
-RECURSOS_REQUERIDOS = ("combustible", "capacidad", "tiempo", "presupuesto")
+DIRECCIONES = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+ESQUEMA_ACTUAL = "sipotda.escenario/2"
 
 
 @dataclass
 class Escenario:
-    """Red logística 12x12 (configurable) con recursos y competidor.
+    """Red logística 12x12 configurable.
 
     Reglas de movimiento
     --------------------
-    - Siempre se permite movimiento horizontal y vertical.
-    - El movimiento diagonal es opcional; se habilita con
-      ``permitir_diagonal`` y su costo se multiplica por
-      ``factor_costo_diagonal`` (por defecto ``sqrt(2)``).
+    - Movimiento exclusivamente ortogonal (sin diagonales).
     - Nunca se atraviesan obstáculos ni se sale de la cuadrícula.
-    - El costo de un desplazamiento es el costo de la celda de destino.
+    - El costo de un desplazamiento lo determina el MLP a partir del terreno,
+      resistencia, congestión y condiciones del vehículo.  ``Escenario`` solo
+      aporta esas características.
     """
 
     id: str = "escenario"
@@ -40,12 +44,8 @@ class Escenario:
     destino: tuple[int, int] = (11, 11)
     entregas: list[Entrega] = field(default_factory=list)
     obstaculos: set[tuple[int, int]] = field(default_factory=set)
-    recursos: dict[str, Recurso] = field(default_factory=dict)
-    competidor: dict = field(default_factory=dict)
-    permitir_diagonal: bool = False
-    factor_costo_diagonal: float = math.sqrt(2)
-    tarifa_por_unidad: float = 60.0
-    restricciones: dict = field(default_factory=dict)
+    estaciones: list[tuple[int, int]] = field(default_factory=list)
+    parametros: dict = field(default_factory=dict)
     meta: dict = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -57,33 +57,19 @@ class Escenario:
             raise ValueError("Las dimensiones del escenario deben ser positivas")
         self.inicio = (int(self.inicio[0]), int(self.inicio[1]))
         self.destino = (int(self.destino[0]), int(self.destino[1]))
-        self.permitir_diagonal = bool(self.permitir_diagonal)
-        self.factor_costo_diagonal = float(self.factor_costo_diagonal)
-        self.tarifa_por_unidad = float(self.tarifa_por_unidad)
         self.obstaculos = {(int(f), int(c)) for f, c in self.obstaculos}
+        self.estaciones = [(int(f), int(c)) for f, c in self.estaciones]
         self.entregas = list(self.entregas)
+        self.parametros = combinar_parametros(self.parametros)
+        self.meta = dict(self.meta)
         if not self.celdas:
             self.celdas = [
-                [Celda(costo=1.0) for _ in range(self.columnas)]
-                for _ in range(self.filas)
+                [Celda() for _ in range(self.columnas)] for _ in range(self.filas)
             ]
         if len(self.celdas) != self.filas or any(
             len(fila) != self.columnas for fila in self.celdas
         ):
             raise ValueError("La matriz de celdas no coincide con las dimensiones")
-        if isinstance(self.recursos, dict):
-            self.recursos = {
-                nombre: (
-                    recurso
-                    if isinstance(recurso, Recurso)
-                    else Recurso.desde_dict(recurso)
-                )
-                for nombre, recurso in self.recursos.items()
-            }
-        if not isinstance(self.competidor, dict):
-            raise ValueError("La configuración del competidor debe ser un diccionario")
-        self.competidor = dict(self.competidor)
-        self.restringir_recursos_competidor()
         self.sincronizar_obstaculos()
         self.recalcular_tipos()
 
@@ -98,38 +84,24 @@ class Escenario:
         id_escenario: str = "nuevo_escenario",
         nombre: str = "Nuevo escenario",
     ) -> "Escenario":
-        celdas = [[Celda(costo=1.0) for _ in range(columnas)] for _ in range(filas)]
         return cls(
             id=id_escenario,
             nombre=nombre,
             filas=filas,
             columnas=columnas,
-            celdas=celdas,
+            celdas=[[Celda() for _ in range(columnas)] for _ in range(filas)],
             inicio=(0, 0),
             destino=(filas - 1, columnas - 1),
             entregas=[
-                Entrega(1, "E1", max(1, filas // 3), max(1, columnas // 3)),
-                Entrega(2, "E2", max(1, filas // 2), max(2, (2 * columnas) // 3)),
-                Entrega(3, "E3", max(2, (2 * filas) // 3), max(1, columnas // 4)),
+                Entrega(1, "E1", max(1, filas // 3), max(1, columnas // 3), 120.0),
+                Entrega(2, "E2", max(1, filas // 2), max(2, (2 * columnas) // 3), 90.0),
+                Entrega(3, "E3", max(2, (2 * filas) // 3), max(1, columnas // 4), 60.0),
             ],
-            recursos={
-                "combustible": Recurso("combustible", 200, "unidades", 1.0),
-                "capacidad": Recurso("capacidad", 30, "unidades", 0.0),
-                "tiempo": Recurso("tiempo", 250, "pasos", 1.0),
-                "presupuesto": Recurso("presupuesto", 300, "monetarias", 0.0),
-            },
-            competidor={
-                "nombre": "Competidor",
-                "factor_costo": 1.0,
-                "factor_presupuesto": 1.0,
-                "celdas_bloqueadas": [],
-                "descripcion": "Competidor configurable",
-            },
-            tarifa_por_unidad=60.0,
+            estaciones=[(filas // 2, columnas // 2)],
         )
 
     def clonar(self) -> "Escenario":
-        copia = Escenario(
+        return Escenario(
             id=self.id,
             nombre=self.nombre,
             filas=self.filas,
@@ -139,15 +111,10 @@ class Escenario:
             destino=tuple(self.destino),
             entregas=[e.clonar() for e in self.entregas],
             obstaculos=set(self.obstaculos),
-            recursos={k: v.clonar() for k, v in self.recursos.items()},
-            competidor=dict(self.competidor),
-            permitir_diagonal=self.permitir_diagonal,
-            factor_costo_diagonal=self.factor_costo_diagonal,
-            tarifa_por_unidad=self.tarifa_por_unidad,
-            restricciones=dict(self.restricciones),
+            estaciones=list(self.estaciones),
+            parametros={k: dict(v) for k, v in self.parametros.items()},
             meta=dict(self.meta),
         )
-        return copia
 
     # ------------------------------------------------------------------
     # Consultas básicas de la cuadrícula
@@ -160,15 +127,6 @@ class Escenario:
             raise IndexError(f"Coordenada fuera de la cuadrícula: ({fila}, {columna})")
         return self.celdas[int(fila)][int(columna)]
 
-    def obtener_costo(self, fila: int, columna: int) -> float:
-        return self.obtener_celda(fila, columna).costo
-
-    def establecer_costo(self, fila: int, columna: int, costo: float) -> None:
-        costo = float(costo)
-        if not math.isfinite(costo) or costo <= 0:
-            raise ValueError("El costo debe ser un número finito mayor que cero")
-        self.obtener_celda(fila, columna).costo = costo
-
     def es_transitable(
         self,
         fila: int,
@@ -179,7 +137,7 @@ class Escenario:
             return False
         if evitar and (fila, columna) in evitar:
             return False
-        return self.celdas[fila][columna].transitable
+        return self.celdas[int(fila)][int(columna)].transitable
 
     def obtener_entrega(self, id_entrega: int) -> Entrega | None:
         for entrega in self.entregas:
@@ -190,6 +148,7 @@ class Escenario:
     def posiciones_ocupadas(self) -> set[tuple[int, int]]:
         posiciones = {self.inicio, self.destino}
         posiciones.update(e.posicion for e in self.entregas)
+        posiciones.update(self.estaciones)
         return posiciones
 
     def puntos_obligatorios(self) -> list[tuple[str, tuple[int, int]]]:
@@ -200,78 +159,31 @@ class Escenario:
         puntos.append(("Destino", self.destino))
         return puntos
 
-    def indice_entregas(self) -> dict[int, Entrega]:
-        return {e.id: e for e in self.entregas}
-
     # ------------------------------------------------------------------
-    # Movimientos y heurística
+    # Movimientos y heurística (A* sin MLP usa la resistencia de la celda)
     # ------------------------------------------------------------------
     def direcciones(self) -> list[tuple[int, int]]:
-        if self.permitir_diagonal:
-            return DIRECCIONES_RECTAS + DIRECCIONES_DIAGONALES
-        return list(DIRECCIONES_RECTAS)
+        return list(DIRECCIONES)
 
-    def vecinos(
-        self,
-        fila: int,
-        columna: int,
-        evitar: set[tuple[int, int]] | None = None,
-        factor_costo: float = 1.0,
-        modo: str = "costo",
-    ) -> Iterator[tuple[int, int, float]]:
-        """Genera ``(fila, columna, costo_arista)`` de celdas transitables.
-
-        ``modo='pasos'`` asigna 1.0 por movimiento (útil para minimizar el
-        número de pasos); ``modo='costo'`` usa el costo de la celda destino.
-        """
-        if factor_costo <= 0 or not math.isfinite(factor_costo):
-            raise ValueError("El factor de costo debe ser positivo y finito")
-        for df, dc in self.direcciones():
-            nf, nc = fila + df, columna + dc
-            if not self.es_transitable(nf, nc, evitar):
-                continue
-            if modo == "pasos":
-                costo = 1.0
-            else:
-                costo = self.celdas[nf][nc].costo * factor_costo
-                if df != 0 and dc != 0:
-                    costo *= self.factor_costo_diagonal
-            yield nf, nc, costo
+    def costo_celda(self, fila: int, columna: int) -> float:
+        return self.obtener_celda(fila, columna).factor_resistencia
 
     def costo_minimo_celda(self) -> float:
-        """Menor costo entre celdas transitables (base de la heurística)."""
-        costos = [
-            celda.costo
+        """Menor resistencia entre celdas transitables (base de la heurística)."""
+        valores = [
+            celda.factor_resistencia
             for fila in self.celdas
             for celda in fila
-            if celda.transitable and celda.costo > 0
+            if celda.transitable and celda.factor_resistencia > 0
         ]
-        return min(costos) if costos else float("inf")
+        return min(valores) if valores else float("inf")
 
     def heuristica(
-        self,
-        posicion: tuple[int, int],
-        objetivo: tuple[int, int],
-        factor_costo: float = 1.0,
-        modo: str = "costo",
+        self, posicion: tuple[int, int], objetivo: tuple[int, int]
     ) -> float:
-        """Heurística geométrica admisible.
-
-        Con movimiento recto se usa la distancia Manhattan multiplicada por el
-        costo mínimo transitable.  Si se permite diagonal se usa la distancia
-        octile (una diagonal equivale a ``sqrt(2)``), también multiplicada por
-        el costo mínimo.  Cualquier ruta real requiere al menos esa cantidad,
-        por lo que la heurística nunca sobreestima el costo restante.
-        """
         df = abs(int(posicion[0]) - int(objetivo[0]))
         dc = abs(int(posicion[1]) - int(objetivo[1]))
-        if self.permitir_diagonal:
-            distancia = max(df, dc) + (math.sqrt(2) - 1.0) * min(df, dc)
-        else:
-            distancia = df + dc
-        if modo == "pasos":
-            return distancia
-        return distancia * self.costo_minimo_celda() * factor_costo
+        return (df + dc) * self.costo_minimo_celda()
 
     def distancia_manhattan(self, a: tuple[int, int], b: tuple[int, int]) -> int:
         return abs(a[0] - b[0]) + abs(a[1] - b[1])
@@ -284,12 +196,13 @@ class Escenario:
         fila: int,
         columna: int,
         ignorar: set[tuple[int, int]] | None = None,
-        permitir_obstaculo: bool = False,
     ) -> None:
         if not self.dentro(fila, columna):
-            raise ValueError(f"La posición ({fila}, {columna}) está fuera de la cuadrícula")
+            raise ValueError(
+                f"La posición ({fila}, {columna}) está fuera de la cuadrícula"
+            )
         ignorar = ignorar or set()
-        if (fila, columna) in self.obstaculos and not permitir_obstaculo:
+        if (fila, columna) in self.obstaculos:
             raise ValueError("No se puede colocar un elemento sobre un obstáculo")
         for posicion in self.posiciones_ocupadas():
             if posicion not in ignorar and posicion == (fila, columna):
@@ -319,7 +232,6 @@ class Escenario:
         columna: int,
         demanda: float = 3.0,
         nombre: str | None = None,
-        tarifa: float | None = None,
         id_entrega: int | None = None,
     ) -> Entrega:
         self._validar_posicion_elemento(fila, columna)
@@ -333,7 +245,6 @@ class Escenario:
             fila=fila,
             columna=columna,
             demanda=demanda,
-            tarifa=self.tarifa_por_unidad if tarifa is None else tarifa,
         )
         self.entregas.append(entrega)
         self.recalcular_tipos()
@@ -363,12 +274,18 @@ class Escenario:
             return True
         return False
 
-    def alternar_obstaculo(self, fila: int, columna: int) -> bool:
-        if (fila, columna) in self.obstaculos:
-            self.quitar_obstaculo(fila, columna)
-            return False
-        self.agregar_obstaculo(fila, columna)
-        return True
+    def agregar_estacion(self, fila: int, columna: int) -> None:
+        self._validar_posicion_elemento(fila, columna)
+        self.estaciones.append((int(fila), int(columna)))
+        self.recalcular_tipos()
+
+    def quitar_estacion(self, fila: int, columna: int) -> bool:
+        posicion = (int(fila), int(columna))
+        if posicion in self.estaciones:
+            self.estaciones.remove(posicion)
+            self.recalcular_tipos()
+            return True
+        return False
 
     def sincronizar_obstaculos(self) -> None:
         for fila in range(self.filas):
@@ -378,12 +295,18 @@ class Escenario:
                 )
 
     def recalcular_tipos(self) -> None:
-        """Actualiza etiquetas de las celdas a partir de las posiciones."""
+        """Actualiza tipo y etiqueta de las celdas a partir de las posiciones."""
         for fila in range(self.filas):
             for columna in range(self.columnas):
                 celda = self.celdas[fila][columna]
                 celda.tipo = "obstaculo" if (fila, columna) in self.obstaculos else "normal"
                 celda.etiqueta = "#" if celda.tipo == "obstaculo" else ""
+        for fila, columna in self.estaciones:
+            if self.dentro(fila, columna):
+                celda = self.celdas[fila][columna]
+                if celda.tipo == "normal":
+                    celda.tipo = "estacion"
+                    celda.etiqueta = "F"
         if self.dentro(*self.inicio):
             celda = self.celdas[self.inicio[0]][self.inicio[1]]
             celda.tipo = "inicio"
@@ -399,45 +322,13 @@ class Escenario:
                 celda.etiqueta = f"E{indice}"
 
     # ------------------------------------------------------------------
-    # Recursos y competidor
+    # Parámetros y validación
     # ------------------------------------------------------------------
-    def recurso(self, nombre: str) -> Recurso | None:
-        return self.recursos.get(nombre)
+    def configuracion(self) -> dict:
+        """Configuración completa (escenario + predeterminados)."""
+        return combinar_parametros(self.parametros)
 
-    def limite_recurso(self, nombre: str, defecto: float = float("inf")) -> float:
-        recurso = self.recursos.get(nombre)
-        return recurso.cantidad if recurso else defecto
-
-    def consumo_por_paso(self, nombre: str, defecto: float = 0.0) -> float:
-        recurso = self.recursos.get(nombre)
-        return recurso.consumo_por_paso if recurso else defecto
-
-    def restringir_recursos_competidor(self) -> None:
-        """Asegura que la configuración del competidor tenga claves conocidas."""
-        valores = {
-            "nombre": self.competidor.get("nombre", "Competidor"),
-            "factor_costo": float(self.competidor.get("factor_costo", 1.0)),
-            "factor_presupuesto": float(self.competidor.get("factor_presupuesto", 1.0)),
-            "celdas_bloqueadas": [
-                (int(p[0]), int(p[1]))
-                for p in self.competidor.get("celdas_bloqueadas", [])
-                if isinstance(p, (list, tuple)) and len(p) >= 2
-            ],
-            "descripcion": self.competidor.get("descripcion", ""),
-        }
-        self.competidor = valores
-
-    def celdas_bloqueadas_competidor(self) -> set[tuple[int, int]]:
-        return {
-            (int(f), int(c))
-            for f, c in self.competidor.get("celdas_bloqueadas", [])
-            if self.dentro(int(f), int(c))
-        }
-
-    # ------------------------------------------------------------------
-    # Validación estructural
-    # ------------------------------------------------------------------
-    def validar(self, requerir_min_entregas: bool = True) -> list[str]:
+    def validar(self) -> list[str]:
         errores: list[str] = []
         if self.filas < 2 or self.columnas < 2:
             errores.append("La cuadrícula debe tener al menos 2x2 celdas.")
@@ -447,7 +338,7 @@ class Escenario:
             errores.append(f"El destino {self.destino} está fuera de la cuadrícula.")
         if not self.entregas:
             errores.append("El escenario debe tener al menos un punto de entrega.")
-        if requerir_min_entregas and len(self.entregas) < 3:
+        if len(self.entregas) < 3:
             errores.append("El escenario debe tener al menos tres puntos de entrega.")
 
         ids = [e.id for e in self.entregas]
@@ -476,8 +367,15 @@ class Escenario:
                 posiciones[entrega.posicion] = entrega.nombre
             if entrega.demanda < 0:
                 errores.append(f"La demanda de {entrega.nombre} es negativa.")
-            if entrega.tarifa < 0:
-                errores.append(f"La tarifa de {entrega.nombre} es negativa.")
+        for estacion in self.estaciones:
+            if not self.dentro(*estacion):
+                errores.append(f"La estación {estacion} está fuera de la cuadrícula.")
+            elif estacion in posiciones:
+                errores.append(
+                    f"La estación {estacion} se superpone con {posiciones[estacion]}."
+                )
+            elif estacion in self.obstaculos:
+                errores.append(f"La estación {estacion} está sobre un obstáculo.")
 
         for obstaculo in self.obstaculos:
             if not self.dentro(*obstaculo):
@@ -490,9 +388,15 @@ class Escenario:
         for fila in range(self.filas):
             for columna in range(self.columnas):
                 celda = self.celdas[fila][columna]
-                if not math.isfinite(celda.costo) or celda.costo <= 0:
+                if not math.isfinite(celda.factor_resistencia) or celda.factor_resistencia <= 0:
                     errores.append(
-                        f"Costo inválido en ({fila}, {columna}): {celda.costo!r}."
+                        f"Factor de resistencia inválido en ({fila}, {columna}): "
+                        f"{celda.factor_resistencia!r}."
+                    )
+                if not 0.0 <= celda.congestion <= 1.0:
+                    errores.append(
+                        f"Congestión inválida en ({fila}, {columna}): "
+                        f"{celda.congestion!r}."
                     )
                 if not celda.transitable and (fila, columna) in posiciones:
                     errores.append(
@@ -500,37 +404,17 @@ class Escenario:
                         f"{posiciones[(fila, columna)]}."
                     )
 
-        for nombre in RECURSOS_REQUERIDOS:
-            if nombre not in self.recursos:
-                errores.append(f"Falta el recurso obligatorio {nombre!r}.")
-                continue
-            recurso = self.recursos[nombre]
-            if recurso.cantidad <= 0:
-                errores.append(f"El recurso {nombre!r} debe tener disponibilidad positiva.")
-            if recurso.consumo_por_paso < 0:
-                errores.append(f"El consumo del recurso {nombre!r} no puede ser negativo.")
-
-        capacidad = self.limite_recurso("capacidad", float("inf"))
+        config = self.configuracion()
+        errores.extend(validar_parametros(config))
+        capacidad = float(config["vehiculo"]["capacidad_carga"])
         demanda_total = sum(e.demanda for e in self.entregas)
         if demanda_total <= 0:
             errores.append("La demanda total de las entregas debe ser mayor que cero.")
-        if capacidad < demanda_total:
+        if demanda_total > capacidad:
             errores.append(
-                f"Capacidad insuficiente: {capacidad:g} < demanda total {demanda_total:g}."
+                f"Capacidad insuficiente: {capacidad:g} kg < demanda total "
+                f"{demanda_total:g} kg."
             )
-
-        if self.factor_costo_diagonal <= 0 or not math.isfinite(self.factor_costo_diagonal):
-            errores.append("El factor de costo diagonal debe ser positivo y finito.")
-        if self.competidor.get("factor_costo", 1.0) <= 0:
-            errores.append("El factor de costo del competidor debe ser positivo.")
-        if self.competidor.get("factor_presupuesto", 1.0) <= 0:
-            errores.append("El factor de presupuesto del competidor debe ser positivo.")
-        for posicion in self.celdas_bloqueadas_competidor():
-            if posicion in posiciones:
-                errores.append(
-                    f"El competidor bloquea la celda {posicion}, ocupada por "
-                    f"{posiciones[posicion]}."
-                )
 
         if not errores and self.dentro(*self.inicio) and self.dentro(*self.destino):
             inalcanzables = self._puntos_inalcanzables()
@@ -542,7 +426,7 @@ class Escenario:
         return errores
 
     def _puntos_inalcanzables(self) -> list[str]:
-        """BFS desde el inicio; movimiento simétrico, por lo que es suficiente."""
+        """BFS desde el inicio; el movimiento es simétrico."""
         if not self.es_transitable(*self.inicio):
             return ["Inicio"]
         visitados = {self.inicio}
@@ -567,7 +451,7 @@ class Escenario:
     # ------------------------------------------------------------------
     def a_dict(self, incluir_matriz: bool = True) -> dict:
         datos = {
-            "esquema": "sipotda.escenario/1",
+            "esquema": ESQUEMA_ACTUAL,
             "id": self.id,
             "nombre": self.nombre,
             "filas": self.filas,
@@ -576,34 +460,23 @@ class Escenario:
             "destino": list(self.destino),
             "entregas": [e.a_dict() for e in self.entregas],
             "obstaculos": [list(p) for p in sorted(self.obstaculos)],
-            "recursos": {k: v.a_dict() for k, v in self.recursos.items()},
-            "competidor": {
-                "nombre": self.competidor.get("nombre", "Competidor"),
-                "factor_costo": self.competidor.get("factor_costo", 1.0),
-                "factor_presupuesto": self.competidor.get("factor_presupuesto", 1.0),
-                "celdas_bloqueadas": [
-                    list(p) for p in self.competidor.get("celdas_bloqueadas", [])
-                ],
-                "descripcion": self.competidor.get("descripcion", ""),
-            },
-            "restricciones": {
-                "permitir_diagonal": self.permitir_diagonal,
-                "factor_costo_diagonal": round(self.factor_costo_diagonal, 9),
-                **dict(self.restricciones),
-            },
-            "tarifa_por_unidad": self.tarifa_por_unidad,
+            "estaciones": [list(p) for p in self.estaciones],
+            "parametros": self.configuracion(),
             "meta": dict(self.meta),
         }
         if incluir_matriz:
-            datos["costos"] = [
-                [round(celda.costo, 6) for celda in fila] for fila in self.celdas
+            datos["celdas"] = [
+                [celda.a_dict() for celda in fila] for fila in self.celdas
             ]
         return datos
 
     @classmethod
     def desde_dict(cls, datos: dict) -> "Escenario":
+        """Carga un escenario, migrando automáticamente el formato anterior."""
         if not isinstance(datos, dict):
             raise ValueError("El escenario debe ser un objeto JSON")
+        if "escenario" in datos and isinstance(datos["escenario"], dict):
+            datos = datos["escenario"]
         for campo in ("filas", "columnas", "inicio", "destino"):
             if campo not in datos:
                 raise ValueError(f"Falta el campo obligatorio del escenario: {campo}")
@@ -618,50 +491,28 @@ class Escenario:
                 for fila in datos["celdas"]
             ]
         elif "costos" in datos:
+            # Compatibilidad con escenarios anteriores: el costo fijo pasa a ser
+            # el factor de resistencia y el tipo de terreno se deduce del valor.
             matriz = datos["costos"]
             if len(matriz) != filas or any(len(fila) != columnas for fila in matriz):
                 raise ValueError("La matriz de costos no coincide con filas/columnas")
-            celdas = []
-            for fila in matriz:
-                fila_celdas = []
-                for valor in fila:
-                    costo = float(valor)
-                    if not math.isfinite(costo) or costo <= 0:
-                        raise ValueError(f"Costo inválido en el escenario: {valor!r}")
-                    fila_celdas.append(Celda(costo=costo))
-                celdas.append(fila_celdas)
+            celdas = [
+                [Celda.desde_costo_legacy(valor) for valor in fila]
+                for fila in matriz
+            ]
         else:
             raise ValueError("El escenario debe incluir 'celdas' o 'costos'")
 
-        entregas = [
-            Entrega.desde_dict(e) for e in datos.get("entregas", [])
-        ]
-        recursos_datos = datos.get("recursos", {})
-        if isinstance(recursos_datos, list):
-            recursos = {
-                recurso.nombre: recurso
-                for recurso in (Recurso.desde_dict(r) for r in recursos_datos)
-            }
-        elif isinstance(recursos_datos, dict):
-            recursos = {
-                nombre: Recurso.desde_dict({"nombre": nombre, **valor})
-                if isinstance(valor, dict)
-                else valor
-                for nombre, valor in recursos_datos.items()
-            }
-        else:
-            raise ValueError("El campo 'recursos' debe ser un objeto o una lista")
-
-        restricciones = dict(datos.get("restricciones", {}))
-        permitir_diagonal = bool(restricciones.pop("permitir_diagonal", False))
-        factor_diagonal = float(restricciones.pop("factor_costo_diagonal", math.sqrt(2)))
-
+        entregas = [Entrega.desde_dict(e) for e in datos.get("entregas", [])]
         obstaculos = {(int(p[0]), int(p[1])) for p in datos.get("obstaculos", [])}
-        competidor = dict(datos.get("competidor", {}))
-        if "celdas_bloqueadas" in competidor:
-            competidor["celdas_bloqueadas"] = [
-                [int(p[0]), int(p[1])] for p in competidor["celdas_bloqueadas"]
-            ]
+        estaciones = [
+            (int(p[0]), int(p[1])) for p in datos.get("estaciones", [])
+        ]
+        parametros = datos.get("parametros")
+        if not isinstance(parametros, dict):
+            # Formato antiguo: no había parámetros propios; se usan los
+            # predeterminados centralizados.
+            parametros = {}
 
         return cls(
             id=datos.get("id", "escenario"),
@@ -673,12 +524,8 @@ class Escenario:
             destino=tuple(int(x) for x in datos["destino"]),
             entregas=entregas,
             obstaculos=obstaculos,
-            recursos=recursos,
-            competidor=competidor,
-            permitir_diagonal=permitir_diagonal,
-            factor_costo_diagonal=factor_diagonal,
-            tarifa_por_unidad=float(datos.get("tarifa_por_unidad", 60.0)),
-            restricciones=restricciones,
+            estaciones=estaciones,
+            parametros=parametros,
             meta=dict(datos.get("meta", {})),
         )
 
@@ -687,6 +534,6 @@ class Escenario:
         return (
             f"{self.nombre} ({self.filas}x{self.columnas}) | "
             f"inicio={self.inicio} destino={self.destino} | "
-            f"{len(self.entregas)} entregas, demanda={total:g} | "
-            f"obstáculos={len(self.obstaculos)}"
+            f"{len(self.entregas)} entregas, demanda={total:g} kg | "
+            f"obstáculos={len(self.obstaculos)} | estaciones={len(self.estaciones)}"
         )

@@ -1,33 +1,33 @@
 {
-  "hill_climbing": {
-    "max_iteraciones": 500,
-    "permitir_mesetas": false,
-    "max_mesetas": 20
+  "vehiculo": {
+    "capacidad_carga": 1000.0,
+    "carga_inicial": 500.0,
+    "capacidad_tanque": 60.0,
+    "combustible_inicial": 45.0,
+    "reserva_seguridad": 5.0,
+    "velocidad_promedio": 40.0
   },
-  "recocido_simulado": {
-    "temperatura_inicial": 50.0,
-    "temperatura_final": 0.01,
-    "enfriamiento": 0.95,
-    "iteraciones_por_temperatura": 15,
-    "max_iteraciones": 2500
+  "astar": {
+    "lambda": 0.5,
+    "tiempo_referencia": 100.0,
+    "combustible_referencia": 10.0
   },
   "algoritmo_genetico": {
-    "tamano_poblacion": 30,
-    "generaciones": 80,
-    "prob_cruza": 0.85,
-    "prob_mutacion": 0.2,
-    "elitismo": 2,
+    "tamano_poblacion": 50,
+    "generaciones": 100,
+    "prob_cruza": 0.8,
+    "prob_mutacion": 0.1,
     "tamano_torneo": 3,
-    "max_evaluaciones": 15000
+    "elitismo": 2,
+    "semilla": 42,
+    "max_evaluaciones": 20000
   },
-  "experimentos": {
-    "repeticiones_metaheuristicas": 20,
-    "num_inicios_hill": 10,
-    "semilla_base": 2026,
-    "profundidades_adversarias": [
-      2,
-      4,
-      6
-    ]
+  "mlp": {
+    "n_oculto": 12,
+    "learning_rate": 0.05,
+    "epocas": 400,
+    "lote_tamanio": 32,
+    "semilla": 42,
+    "muestras": 4000
   }
 }

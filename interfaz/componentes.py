@@ -16,15 +16,29 @@ COLORES = {
     "error": "#b00020",
     "texto": "#1f2933",
     "grid": "#9aa5b1",
-    "inicio": "#7bc67e",
-    "destino": "#6fa8dc",
-    "entrega": "#f6b26b",
+    "inicio": "#1b7f3b",
+    "destino": "#1f4e79",
+    "entrega": "#b35900",
+    "estacion": "#00695c",
     "obstaculo": "#4b5563",
     "ruta1": "#c00000",
     "ruta2": "#2e75b6",
     "ruta3": "#7030a0",
     "ruta4": "#2e7d32",
     "ruta5": "#b26a00",
+}
+
+# Colores exactos solicitados para el terreno de cada celda.
+COLORES_TERRENO = {
+    "normal": "#b7f0b1",  # verde claro
+    "carretera": "#ffe699",  # amarillo claro
+    "dificil": "#ff6666",  # rojo
+}
+
+ETIQUETAS_TERRENO = {
+    "normal": "Normal (verde claro)",
+    "carretera": "Carretera (amarillo claro)",
+    "dificil": "Difícil (rojo)",
 }
 
 

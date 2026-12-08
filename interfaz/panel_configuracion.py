@@ -1,25 +1,31 @@
-"""Panel de configuración validada de recursos, competidor y algoritmos."""
+"""Panel derecho de configuración: vehículo y modelos.
+
+Se organiza en dos pestañas:
+
+1. **Parámetros del vehículo**: capacidad, carga, tanque, combustible,
+   reserva y velocidad promedio.
+2. **Parámetros de los modelos**: A*, algoritmo genético y MLP.  La pestaña
+   incluye el estado real del modelo y el botón de entrenamiento/reentrenamiento.
+
+Todos los valores se validan antes de aplicarse y se guardan en el escenario,
+por lo que un cambio de escenario no conserva valores obsoletos.
+"""
 
 from __future__ import annotations
 
-import json
-import re
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, ttk
 from typing import Callable
 
-from interfaz.componentes import etiqueta_valor
+from configuracion.parametros import combinar_parametros, validar_parametros
+from interfaz.componentes import MarcoDesplazable
 from modelos.escenario import Escenario
-from modelos.recurso import Recurso
 
-
-def _parsear_bloqueadas(texto: str) -> list[list[int]]:
-    pares = re.findall(r"(-?\d+)\s*,\s*(-?\d+)", texto or "")
-    return [[int(f), int(c)] for f, c in pares]
+from experimentos.modelo_mlp import ETIQUETAS_ESTADO
 
 
 class PanelConfiguracion(ttk.Frame):
-    """Configura recursos, competidor y parámetros de todos los algoritmos."""
+    """Configura el vehículo, A*, el algoritmo genético y el MLP."""
 
     def __init__(
         self,
@@ -27,63 +33,53 @@ class PanelConfiguracion(ttk.Frame):
         escenario: Escenario,
         parametros: dict,
         al_aplicar: Callable[[], None] | None = None,
+        al_entrenar: Callable[[dict], None] | None = None,
     ) -> None:
         super().__init__(master, padding=6)
         self.escenario = escenario
-        self.parametros = parametros
+        self.parametros = combinar_parametros(parametros)
         self.al_aplicar = al_aplicar
+        self.al_entrenar = al_entrenar
         self._crear_variables()
         self._construir()
-        self.cargar_desde(escenario, parametros)
+        self.cargar_desde(escenario, self.parametros)
 
     # ------------------------------------------------------------------
+    # Variables
+    # ------------------------------------------------------------------
     def _crear_variables(self) -> None:
-        self.var_combustible = tk.StringVar()
-        self.var_consumo_combustible = tk.StringVar()
-        self.var_capacidad = tk.StringVar()
-        self.var_tiempo = tk.StringVar()
-        self.var_consumo_tiempo = tk.StringVar()
-        self.var_presupuesto = tk.StringVar()
-        self.var_diagonal = tk.BooleanVar()
-        self.var_factor_diagonal = tk.StringVar()
+        self.var_capacidad_carga = tk.StringVar()
+        self.var_carga_inicial = tk.StringVar()
+        self.var_capacidad_tanque = tk.StringVar()
+        self.var_combustible_inicial = tk.StringVar()
+        self.var_reserva = tk.StringVar()
+        self.var_velocidad = tk.StringVar()
 
-        self.var_comp_nombre = tk.StringVar()
-        self.var_comp_costo = tk.StringVar()
-        self.var_comp_presupuesto = tk.StringVar()
-        self.var_comp_bloqueadas = tk.StringVar()
-
-        self.var_hc_max_iter = tk.StringVar()
-        self.var_hc_mesetas = tk.BooleanVar()
-        self.var_hc_max_mesetas = tk.StringVar()
-
-        self.var_sa_t0 = tk.StringVar()
-        self.var_sa_tf = tk.StringVar()
-        self.var_sa_alfa = tk.StringVar()
-        self.var_sa_iter_temp = tk.StringVar()
-        self.var_sa_max_iter = tk.StringVar()
+        self.var_lambda = tk.StringVar()
+        self.var_tiempo_ref = tk.StringVar()
+        self.var_combustible_ref = tk.StringVar()
 
         self.var_ga_poblacion = tk.StringVar()
         self.var_ga_generaciones = tk.StringVar()
         self.var_ga_cruza = tk.StringVar()
         self.var_ga_mutacion = tk.StringVar()
-        self.var_ga_elitismo = tk.StringVar()
         self.var_ga_torneo = tk.StringVar()
+        self.var_ga_elitismo = tk.StringVar()
+        self.var_ga_semilla = tk.StringVar()
 
-        self.var_exp_repeticiones = tk.StringVar()
-        self.var_exp_inicios = tk.StringVar()
-        self.var_exp_semilla = tk.StringVar()
-        self.var_exp_profundidades = tk.StringVar()
         self.var_mensaje = tk.StringVar(value="")
+        self.var_mlp_estado = tk.StringVar(value=ETIQUETAS_ESTADO["no_cargado"])
+        self.var_mlp_detalle = tk.StringVar(value="")
 
+    # ------------------------------------------------------------------
+    # Construcción
+    # ------------------------------------------------------------------
     def _construir(self) -> None:
         notebook = ttk.Notebook(self)
         notebook.pack(fill="both", expand=True)
         self.notebook = notebook
-
-        self._tab_recursos(notebook)
-        self._tab_competidor(notebook)
-        self._tab_algoritmos(notebook)
-        self._tab_experimentos(notebook)
+        self._tab_vehiculo(notebook)
+        self._tab_modelos(notebook)
 
         barra = ttk.Frame(self)
         barra.pack(fill="x", pady=(6, 0))
@@ -100,384 +96,413 @@ class PanelConfiguracion(ttk.Frame):
             barra,
             textvariable=self.var_mensaje,
             foreground="#b00020",
-            wraplength=700,
-        ).pack(side="left", padx=8)
+            wraplength=330,
+        ).pack(side="left", padx=(4, 0), fill="x", expand=True)
 
-    def _tab_recursos(self, notebook: ttk.Notebook) -> None:
-        marco = ttk.Frame(notebook, padding=10)
-        notebook.add(marco, text="Recursos y movimiento")
-        ttk.Label(marco, text="Recursos limitados", font=("Segoe UI", 10, "bold")).grid(
-            row=0, column=0, columnspan=4, sticky="w"
-        )
-        etiqueta_valor(marco, "Combustible disponible", self.var_combustible, 1)
-        etiqueta_valor(marco, "Consumo por paso", self.var_consumo_combustible, 2)
-        etiqueta_valor(marco, "Capacidad de carga", self.var_capacidad, 3)
-        etiqueta_valor(marco, "Tiempo disponible", self.var_tiempo, 4)
-        etiqueta_valor(marco, "Consumo de tiempo/paso", self.var_consumo_tiempo, 5)
-        etiqueta_valor(marco, "Presupuesto", self.var_presupuesto, 6)
-        ttk.Separator(marco, orient="horizontal").grid(
-            row=7, column=0, columnspan=4, sticky="ew", pady=10
-        )
-        ttk.Label(marco, text="Movimiento", font=("Segoe UI", 10, "bold")).grid(
-            row=8, column=0, columnspan=4, sticky="w"
-        )
-        ttk.Checkbutton(
-            marco,
-            text="Permitir movimiento diagonal (costo multiplicado)",
-            variable=self.var_diagonal,
-        ).grid(row=9, column=0, columnspan=3, sticky="w", pady=3)
-        etiqueta_valor(marco, "Factor diagonal", self.var_factor_diagonal, 10)
+    def _tab_vehiculo(self, notebook: ttk.Notebook) -> None:
+        desplazable = MarcoDesplazable(notebook)
+        notebook.add(desplazable, text="Parámetros del vehículo")
+        marco = ttk.Frame(desplazable.interior, padding=8)
+        marco.pack(fill="both", expand=True)
 
-    def _tab_competidor(self, notebook: ttk.Notebook) -> None:
-        marco = ttk.Frame(notebook, padding=10)
-        notebook.add(marco, text="Competidor")
         ttk.Label(
-            marco,
-            text="El competidor modifica costos o rutas en el juego estratégico.",
-            wraplength=650,
-        ).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 8))
-        etiqueta_valor(marco, "Nombre", self.var_comp_nombre, 1, ancho=24)
-        etiqueta_valor(marco, "Factor de costo", self.var_comp_costo, 2)
-        etiqueta_valor(marco, "Factor de presupuesto", self.var_comp_presupuesto, 3)
-        ttk.Label(marco, text="Celdas bloqueadas (fila,col; fila,col)").grid(
-            row=4, column=0, sticky="w", padx=4, pady=3
-        )
-        ttk.Entry(marco, textvariable=self.var_comp_bloqueadas, width=34).grid(
-            row=4, column=1, columnspan=2, sticky="w", padx=4, pady=3
-        )
-        ttk.Label(
-            marco,
-            text="Ejemplo: 7,8; 7,9; 8,8. Estas celdas no deben contener elementos.",
-            wraplength=600,
-        ).grid(row=5, column=0, columnspan=3, sticky="w", pady=4)
+            marco, text="Vehículo de reparto", font=("Segoe UI", 10, "bold")
+        ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
 
-    def _tab_algoritmos(self, notebook: ttk.Notebook) -> None:
-        marco = ttk.Frame(notebook, padding=10)
-        notebook.add(marco, text="Algoritmos")
-
-        ttk.Label(marco, text="Hill Climbing", font=("Segoe UI", 10, "bold")).grid(
-            row=0, column=0, columnspan=4, sticky="w"
+        filas = (
+            ("Capacidad de carga (kg)", self.var_capacidad_carga),
+            ("Carga inicial (kg)", self.var_carga_inicial),
+            ("Capacidad del tanque (L)", self.var_capacidad_tanque),
+            ("Combustible inicial (L)", self.var_combustible_inicial),
+            ("Reserva de seguridad (L)", self.var_reserva),
+            ("Velocidad promedio (km/h)", self.var_velocidad),
         )
-        etiqueta_valor(marco, "Máx. iteraciones", self.var_hc_max_iter, 1)
-        ttk.Checkbutton(
-            marco, text="Permitir movimientos laterales (mesetas)", variable=self.var_hc_mesetas
-        ).grid(row=2, column=0, columnspan=3, sticky="w", pady=3)
-        etiqueta_valor(marco, "Máx. mesetas", self.var_hc_max_mesetas, 3)
+        for indice, (texto, variable) in enumerate(filas, start=1):
+            ttk.Label(marco, text=texto).grid(
+                row=indice, column=0, sticky="w", padx=(0, 8), pady=4
+            )
+            ttk.Entry(marco, textvariable=variable, width=14).grid(
+                row=indice, column=1, sticky="w", pady=4
+            )
 
         ttk.Separator(marco, orient="horizontal").grid(
-            row=4, column=0, columnspan=4, sticky="ew", pady=8
+            row=7, column=0, columnspan=2, sticky="ew", pady=8
         )
-        ttk.Label(marco, text="Recocido simulado", font=("Segoe UI", 10, "bold")).grid(
-            row=5, column=0, columnspan=4, sticky="w"
-        )
-        etiqueta_valor(marco, "Temperatura inicial", self.var_sa_t0, 6)
-        etiqueta_valor(marco, "Temperatura final", self.var_sa_tf, 7)
-        etiqueta_valor(marco, "Enfriamiento (0-1)", self.var_sa_alfa, 8)
-        etiqueta_valor(marco, "Iteraciones por temperatura", self.var_sa_iter_temp, 9)
-        etiqueta_valor(marco, "Máx. iteraciones", self.var_sa_max_iter, 10)
-
-        ttk.Separator(marco, orient="horizontal").grid(
-            row=11, column=0, columnspan=4, sticky="ew", pady=8
-        )
-        ttk.Label(marco, text="Algoritmo genético", font=("Segoe UI", 10, "bold")).grid(
-            row=12, column=0, columnspan=4, sticky="w"
-        )
-        etiqueta_valor(marco, "Población", self.var_ga_poblacion, 13)
-        etiqueta_valor(marco, "Generaciones", self.var_ga_generaciones, 14)
-        etiqueta_valor(marco, "Prob. cruza", self.var_ga_cruza, 15)
-        etiqueta_valor(marco, "Prob. mutación", self.var_ga_mutacion, 16)
-        etiqueta_valor(marco, "Elitismo", self.var_ga_elitismo, 17)
-        etiqueta_valor(marco, "Tamaño de torneo", self.var_ga_torneo, 18)
-
-    def _tab_experimentos(self, notebook: ttk.Notebook) -> None:
-        marco = ttk.Frame(notebook, padding=10)
-        notebook.add(marco, text="Experimentos")
-        etiqueta_valor(marco, "Repeticiones metaheurísticas", self.var_exp_repeticiones, 0)
-        etiqueta_valor(marco, "Inicios de Hill Climbing", self.var_exp_inicios, 1)
-        etiqueta_valor(marco, "Semilla base", self.var_exp_semilla, 2)
-        etiqueta_valor(marco, "Profundidades adversarias separadas por comas", self.var_exp_profundidades, 3, ancho=18)
         ttk.Label(
             marco,
             text=(
-                "Los experimentos completos usan estas repeticiones y semilla base. "
-                "Cada ejecución individual registra además su propia semilla."
+                "La carga inicial debe alcanzar la demanda total del escenario. "
+                "El combustible inicial nunca puede superar el tanque y la reserva "
+                "se descuenta de la autonomía."
             ),
-            wraplength=650,
-        ).grid(row=4, column=0, columnspan=3, sticky="w", pady=10)
+            wraplength=320,
+            foreground="#52606d",
+        ).grid(row=8, column=0, columnspan=2, sticky="w")
+
+    def _tab_modelos(self, notebook: ttk.Notebook) -> None:
+        desplazable = MarcoDesplazable(notebook)
+        notebook.add(desplazable, text="Parámetros de los modelos")
+        marco = ttk.Frame(desplazable.interior, padding=8)
+        marco.pack(fill="both", expand=True)
+        marco.columnconfigure(0, weight=1)
+
+        # -------------------- A* --------------------
+        marco_astar = ttk.LabelFrame(marco, text="A* (búsqueda de rutas)", padding=8)
+        marco_astar.grid(row=0, column=0, sticky="ew")
+        marco_astar.columnconfigure(1, weight=1)
+        ttk.Label(marco_astar, text="Ponderación λ (0-1):").grid(
+            row=0, column=0, sticky="w", pady=3
+        )
+        ttk.Entry(marco_astar, textvariable=self.var_lambda, width=12).grid(
+            row=0, column=1, sticky="w", pady=3
+        )
+        ttk.Label(
+            marco_astar,
+            text="0 = solo combustible; 1 = solo tiempo.",
+            foreground="#52606d",
+        ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(0, 4))
+        ttk.Label(marco_astar, text="Tiempo de referencia (min):").grid(
+            row=2, column=0, sticky="w", pady=3
+        )
+        ttk.Entry(marco_astar, textvariable=self.var_tiempo_ref, width=12).grid(
+            row=2, column=1, sticky="w", pady=3
+        )
+        ttk.Label(marco_astar, text="Combustible de referencia (L):").grid(
+            row=3, column=0, sticky="w", pady=3
+        )
+        ttk.Entry(marco_astar, textvariable=self.var_combustible_ref, width=12).grid(
+            row=3, column=1, sticky="w", pady=3
+        )
+        ttk.Label(
+            marco_astar,
+            text="A* usa estimaciones del MLP y solo movimiento ortogonal.",
+            foreground="#52606d",
+            wraplength=300,
+        ).grid(row=4, column=0, columnspan=2, sticky="w", pady=(4, 0))
+
+        # -------------------- Algoritmo genético --------------------
+        marco_ga = ttk.LabelFrame(
+            marco, text="Algoritmo genético", padding=8
+        )
+        marco_ga.grid(row=1, column=0, sticky="ew", pady=(8, 0))
+        marco_ga.columnconfigure(1, weight=1)
+        campos_ga = (
+            ("Tamaño de población", self.var_ga_poblacion),
+            ("Generaciones", self.var_ga_generaciones),
+            ("Probabilidad de cruza", self.var_ga_cruza),
+            ("Probabilidad de mutación", self.var_ga_mutacion),
+            ("Tamaño del torneo", self.var_ga_torneo),
+            ("Elitismo", self.var_ga_elitismo),
+            ("Semilla", self.var_ga_semilla),
+        )
+        for indice, (texto, variable) in enumerate(campos_ga):
+            ttk.Label(marco_ga, text=texto + ":").grid(
+                row=indice, column=0, sticky="w", pady=2
+            )
+            ttk.Entry(marco_ga, textvariable=variable, width=12).grid(
+                row=indice, column=1, sticky="w", pady=2
+            )
+        ttk.Label(
+            marco_ga,
+            text="Las estaciones de combustible no forman parte del cromosoma.",
+            foreground="#52606d",
+            wraplength=300,
+        ).grid(row=len(campos_ga), column=0, columnspan=2, sticky="w", pady=(4, 0))
+
+        # -------------------- MLP --------------------
+        marco_mlp = ttk.LabelFrame(marco, text="MLP (estimación)", padding=8)
+        marco_mlp.grid(row=2, column=0, sticky="ew", pady=(8, 0))
+        marco_mlp.columnconfigure(0, weight=1)
+        ttk.Label(
+            marco_mlp, text="Estado:", font=("Segoe UI", 9, "bold")
+        ).grid(row=0, column=0, sticky="w")
+        self.etiqueta_mlp = ttk.Label(
+            marco_mlp, textvariable=self.var_mlp_estado, foreground="#1f4e79"
+        )
+        self.etiqueta_mlp.grid(row=1, column=0, sticky="w", pady=(0, 4))
+        ttk.Label(
+            marco_mlp,
+            textvariable=self.var_mlp_detalle,
+            foreground="#52606d",
+            wraplength=300,
+        ).grid(row=2, column=0, sticky="w", pady=(0, 6))
+        self.btn_entrenar = ttk.Button(
+            marco_mlp,
+            text="Entrenar / Reentrenar modelo",
+            command=self._solicitar_entrenamiento,
+        )
+        self.btn_entrenar.grid(row=3, column=0, sticky="w")
+        ttk.Label(
+            marco_mlp,
+            text=(
+                "El entrenamiento genera el dataset, lo divide en entrenamiento, "
+                "validación y prueba, y guarda pesos, normalizadores y métricas."
+            ),
+            foreground="#52606d",
+            wraplength=300,
+        ).grid(row=4, column=0, sticky="w", pady=(6, 0))
 
     # ------------------------------------------------------------------
-    # Carga y validación
+    # Carga y lectura
     # ------------------------------------------------------------------
-    def cargar_desde(self, escenario: Escenario, parametros: dict) -> None:
+    def cargar_desde(self, escenario: Escenario, parametros: dict | None = None) -> None:
         self.escenario = escenario
-        self.parametros = parametros
-        rec = escenario.recursos
-        self.var_combustible.set(f"{rec.get('combustible', Recurso('combustible', 0)).cantidad:g}")
-        self.var_consumo_combustible.set(
-            f"{rec.get('combustible', Recurso('combustible', 0)).consumo_por_paso:g}"
-        )
-        self.var_capacidad.set(f"{rec.get('capacidad', Recurso('capacidad', 0)).cantidad:g}")
-        self.var_tiempo.set(f"{rec.get('tiempo', Recurso('tiempo', 0)).cantidad:g}")
-        self.var_consumo_tiempo.set(
-            f"{rec.get('tiempo', Recurso('tiempo', 0)).consumo_por_paso:g}"
-        )
-        self.var_presupuesto.set(f"{rec.get('presupuesto', Recurso('presupuesto', 0)).cantidad:g}")
-        self.var_diagonal.set(escenario.permitir_diagonal)
-        self.var_factor_diagonal.set(f"{escenario.factor_costo_diagonal:g}")
-        self.var_comp_nombre.set(str(escenario.competidor.get("nombre", "Competidor")))
-        self.var_comp_costo.set(f"{escenario.competidor.get('factor_costo', 1.0):g}")
-        self.var_comp_presupuesto.set(
-            f"{escenario.competidor.get('factor_presupuesto', 1.0):g}"
-        )
-        self.var_comp_bloqueadas.set(
-            "; ".join(
-                f"{f},{c}" for f, c in escenario.competidor.get("celdas_bloqueadas", [])
-            )
-        )
-        hc = parametros.get("hill_climbing", {})
-        self.var_hc_max_iter.set(str(hc.get("max_iteraciones", 500)))
-        self.var_hc_mesetas.set(bool(hc.get("permitir_mesetas", False)))
-        self.var_hc_max_mesetas.set(str(hc.get("max_mesetas", 20)))
-        sa = parametros.get("recocido_simulado", {})
-        self.var_sa_t0.set(str(sa.get("temperatura_inicial", 50.0)))
-        self.var_sa_tf.set(str(sa.get("temperatura_final", 0.01)))
-        self.var_sa_alfa.set(str(sa.get("enfriamiento", 0.95)))
-        self.var_sa_iter_temp.set(str(sa.get("iteraciones_por_temperatura", 15)))
-        self.var_sa_max_iter.set(str(sa.get("max_iteraciones", 2500)))
-        ga = parametros.get("algoritmo_genetico", {})
-        self.var_ga_poblacion.set(str(ga.get("tamano_poblacion", 30)))
-        self.var_ga_generaciones.set(str(ga.get("generaciones", 80)))
-        self.var_ga_cruza.set(str(ga.get("prob_cruza", 0.85)))
-        self.var_ga_mutacion.set(str(ga.get("prob_mutacion", 0.2)))
-        self.var_ga_elitismo.set(str(ga.get("elitismo", 2)))
-        self.var_ga_torneo.set(str(ga.get("tamano_torneo", 3)))
-        exp = parametros.get("experimentos", {})
-        self.var_exp_repeticiones.set(str(exp.get("repeticiones_metaheuristicas", 20)))
-        self.var_exp_inicios.set(str(exp.get("num_inicios_hill", 10)))
-        self.var_exp_semilla.set(str(exp.get("semilla_base", 2026)))
-        profundidades = exp.get("profundidades_adversarias", [2, 4, 6])
-        self.var_exp_profundidades.set(", ".join(str(p) for p in profundidades))
+        # Prioridad: parámetros propios del escenario; luego los recibidos.
+        base = escenario.configuracion()
+        if parametros:
+            base = combinar_parametros({**base, **parametros})
+        self.parametros = base
+        vehiculo = base["vehiculo"]
+        self.var_capacidad_carga.set(f"{vehiculo['capacidad_carga']:g}")
+        self.var_carga_inicial.set(f"{vehiculo['carga_inicial']:g}")
+        self.var_capacidad_tanque.set(f"{vehiculo['capacidad_tanque']:g}")
+        self.var_combustible_inicial.set(f"{vehiculo['combustible_inicial']:g}")
+        self.var_reserva.set(f"{vehiculo['reserva_seguridad']:g}")
+        self.var_velocidad.set(f"{vehiculo['velocidad_promedio']:g}")
+
+        astar = base["astar"]
+        self.var_lambda.set(f"{astar['lambda']:g}")
+        self.var_tiempo_ref.set(f"{astar['tiempo_referencia']:g}")
+        self.var_combustible_ref.set(f"{astar['combustible_referencia']:g}")
+
+        ga = base["algoritmo_genetico"]
+        self.var_ga_poblacion.set(str(ga["tamano_poblacion"]))
+        self.var_ga_generaciones.set(str(ga["generaciones"]))
+        self.var_ga_cruza.set(f"{ga['prob_cruza']:g}")
+        self.var_ga_mutacion.set(f"{ga['prob_mutacion']:g}")
+        self.var_ga_torneo.set(str(ga["tamano_torneo"]))
+        self.var_ga_elitismo.set(str(ga["elitismo"]))
+        self.var_ga_semilla.set(str(ga["semilla"]))
         self.var_mensaje.set("")
 
     def _recargar(self) -> None:
-        self.cargar_desde(self.escenario, self.parametros)
+        self.cargar_desde(self.escenario)
         self.var_mensaje.set("Valores recargados desde el escenario.")
-
-    def establecer_habilitado(self, habilitado: bool) -> None:
-        estado = "normal" if habilitado else "disabled"
-        for boton in getattr(self, "_botones", []):
-            boton.configure(state=estado)
-        for hijo in self.winfo_children():
-            self._bloquear(hijo, estado)
-
-    def _bloquear(self, widget, estado: str) -> None:
-        for hijo in widget.winfo_children():
-            if isinstance(
-                hijo,
-                (
-                    ttk.Entry,
-                    ttk.Button,
-                    ttk.Checkbutton,
-                    ttk.Combobox,
-                ),
-            ):
-                try:
-                    hijo.configure(state=estado)
-                except tk.TclError:
-                    pass
-            self._bloquear(hijo, estado)
 
     @staticmethod
     def _leer_float(
         variable: tk.StringVar,
         nombre: str,
+        errores: list[str],
         minimo: float | None = None,
         maximo: float | None = None,
-        errores: list[str] | None = None,
     ) -> float | None:
-        errores = errores if errores is not None else []
         try:
             valor = float(variable.get().strip().replace(",", "."))
         except ValueError:
             errores.append(f"{nombre}: debe ser un número.")
             return None
         if minimo is not None and valor < minimo:
-            errores.append(f"{nombre}: debe ser >= {minimo}.")
+            errores.append(f"{nombre}: debe ser >= {minimo:g}.")
         if maximo is not None and valor > maximo:
-            errores.append(f"{nombre}: debe ser <= {maximo}.")
+            errores.append(f"{nombre}: debe ser <= {maximo:g}.")
         return valor
 
     @staticmethod
     def _leer_int(
         variable: tk.StringVar,
         nombre: str,
+        errores: list[str],
         minimo: int | None = None,
-        errores: list[str] | None = None,
     ) -> int | None:
-        errores = errores if errores is not None else []
+        texto = variable.get().strip()
         try:
-            texto = variable.get().strip()
             valor = int(texto)
         except ValueError:
-            errores.append(f"{nombre}: debe ser un entero.")
-            return None
+            try:
+                numero = float(texto.replace(",", "."))
+            except ValueError:
+                errores.append(f"{nombre}: debe ser un entero.")
+                return None
+            if numero != int(numero):
+                errores.append(f"{nombre}: debe ser un entero.")
+                return None
+            valor = int(numero)
         if minimo is not None and valor < minimo:
             errores.append(f"{nombre}: debe ser >= {minimo}.")
         return valor
 
+    def _construir_configuracion(self, errores: list[str]) -> dict:
+        vehiculo = {
+            "capacidad_carga": self._leer_float(
+                self.var_capacidad_carga, "Capacidad de carga", errores, minimo=0.001
+            ),
+            "carga_inicial": self._leer_float(
+                self.var_carga_inicial, "Carga inicial", errores, minimo=0.0
+            ),
+            "capacidad_tanque": self._leer_float(
+                self.var_capacidad_tanque, "Capacidad del tanque", errores, minimo=0.001
+            ),
+            "combustible_inicial": self._leer_float(
+                self.var_combustible_inicial, "Combustible inicial", errores, minimo=0.0
+            ),
+            "reserva_seguridad": self._leer_float(
+                self.var_reserva, "Reserva de seguridad", errores, minimo=0.0
+            ),
+            "velocidad_promedio": self._leer_float(
+                self.var_velocidad, "Velocidad promedio", errores, minimo=0.001
+            ),
+        }
+        astar = {
+            "lambda": self._leer_float(
+                self.var_lambda, "Ponderación λ", errores, minimo=0.0, maximo=1.0
+            ),
+            "tiempo_referencia": self._leer_float(
+                self.var_tiempo_ref, "Tiempo de referencia", errores, minimo=0.001
+            ),
+            "combustible_referencia": self._leer_float(
+                self.var_combustible_ref,
+                "Combustible de referencia",
+                errores,
+                minimo=0.001,
+            ),
+        }
+        ga = {
+            "tamano_poblacion": self._leer_int(
+                self.var_ga_poblacion, "Tamaño de población", errores, minimo=2
+            ),
+            "generaciones": self._leer_int(
+                self.var_ga_generaciones, "Generaciones", errores, minimo=1
+            ),
+            "prob_cruza": self._leer_float(
+                self.var_ga_cruza, "Probabilidad de cruza", errores, minimo=0.0, maximo=1.0
+            ),
+            "prob_mutacion": self._leer_float(
+                self.var_ga_mutacion,
+                "Probabilidad de mutación",
+                errores,
+                minimo=0.0,
+                maximo=1.0,
+            ),
+            "tamano_torneo": self._leer_int(
+                self.var_ga_torneo, "Tamaño del torneo", errores, minimo=1
+            ),
+            "elitismo": self._leer_int(
+                self.var_ga_elitismo, "Elitismo", errores, minimo=0
+            ),
+            "semilla": self._leer_int(
+                self.var_ga_semilla, "Semilla", errores, minimo=0
+            ),
+        }
+        config = combinar_parametros(
+            {
+                "vehiculo": vehiculo,
+                "astar": astar,
+                "algoritmo_genetico": ga,
+                "mlp": self.parametros.get("mlp", {}),
+            }
+        )
+        return config
+
     def validar_parametros(self) -> list[str]:
         errores: list[str] = []
-        self._leer_float(self.var_combustible, "Combustible", 0.001, errores=errores)
-        self._leer_float(self.var_consumo_combustible, "Consumo combustible", 0.0, errores=errores)
-        self._leer_float(self.var_capacidad, "Capacidad", 0.001, errores=errores)
-        self._leer_float(self.var_tiempo, "Tiempo", 0.001, errores=errores)
-        self._leer_float(self.var_consumo_tiempo, "Consumo tiempo", 0.0, errores=errores)
-        self._leer_float(self.var_presupuesto, "Presupuesto", 0.001, errores=errores)
-        self._leer_float(self.var_factor_diagonal, "Factor diagonal", 0.001, errores=errores)
-        self._leer_float(self.var_comp_costo, "Factor costo competidor", 0.001, errores=errores)
-        self._leer_float(
-            self.var_comp_presupuesto, "Factor presupuesto competidor", 0.001, errores=errores
-        )
-        if not self.var_comp_nombre.get().strip():
-            errores.append("El competidor debe tener nombre.")
-
-        self._leer_int(self.var_hc_max_iter, "HC max iteraciones", 1, errores=errores)
-        self._leer_int(self.var_hc_max_mesetas, "HC max mesetas", 0, errores=errores)
-        t0 = self._leer_float(self.var_sa_t0, "SA temperatura inicial", 0.0000001, errores=errores)
-        tf = self._leer_float(self.var_sa_tf, "SA temperatura final", 0.0000001, errores=errores)
-        alfa = self._leer_float(self.var_sa_alfa, "SA enfriamiento", 0.0000001, 0.9999999, errores)
-        self._leer_int(self.var_sa_iter_temp, "SA iteraciones/temperatura", 1, errores=errores)
-        self._leer_int(self.var_sa_max_iter, "SA max iteraciones", 1, errores=errores)
-        if t0 is not None and tf is not None and t0 <= tf:
-            errores.append("SA: la temperatura inicial debe ser mayor que la final.")
-        if alfa is not None and not 0 < alfa < 1:
-            errores.append("SA: el enfriamiento debe estar entre 0 y 1.")
-        poblacion = self._leer_int(self.var_ga_poblacion, "GA población", 2, errores=errores)
-        self._leer_int(self.var_ga_generaciones, "GA generaciones", 1, errores=errores)
-        self._leer_float(self.var_ga_cruza, "GA prob. cruza", 0.0, 1.0, errores)
-        self._leer_float(self.var_ga_mutacion, "GA prob. mutación", 0.0, 1.0, errores)
-        elitismo = self._leer_int(self.var_ga_elitismo, "GA elitismo", 0, errores=errores)
-        self._leer_int(self.var_ga_torneo, "GA torneo", 1, errores=errores)
-        if poblacion is not None and elitismo is not None and elitismo >= poblacion:
-            errores.append("GA: el elitismo debe ser menor que la población.")
-        self._leer_int(self.var_exp_repeticiones, "Repeticiones", 1, errores=errores)
-        self._leer_int(self.var_exp_inicios, "Inicios de Hill Climbing", 1, errores=errores)
-        self._leer_int(self.var_exp_semilla, "Semilla base", 0, errores=errores)
-        try:
-            profundidades = [
-                int(x.strip())
-                for x in self.var_exp_profundidades.get().replace(";", ",").split(",")
-                if x.strip()
-            ]
-        except ValueError:
-            profundidades = []
-            errores.append("Profundidades adversarias: use enteros separados por comas.")
-        if not profundidades or any(p < 2 for p in profundidades):
-            errores.append("Profundidades adversarias: deben ser >= 2.")
+        config = self._construir_configuracion(errores)
+        if errores:
+            self.var_mensaje.set("Corrija los campos marcados.")
+            return errores
+        errores = validar_parametros(config)
+        if errores:
+            self.var_mensaje.set("Configuración inválida.")
         return errores
 
     def obtener_parametros(self) -> dict:
-        errores = self.validar_parametros()
+        errores: list[str] = []
+        config = self._construir_configuracion(errores)
         if errores:
             raise ValueError("\n".join(errores))
-        profundidades = [
-            int(x.strip())
-            for x in self.var_exp_profundidades.get().replace(";", ",").split(",")
-            if x.strip()
-        ]
-        return {
-            "hill_climbing": {
-                "max_iteraciones": int(self.var_hc_max_iter.get()),
-                "permitir_mesetas": bool(self.var_hc_mesetas.get()),
-                "max_mesetas": int(self.var_hc_max_mesetas.get()),
-            },
-            "recocido_simulado": {
-                "temperatura_inicial": float(self.var_sa_t0.get().replace(",", ".")),
-                "temperatura_final": float(self.var_sa_tf.get().replace(",", ".")),
-                "enfriamiento": float(self.var_sa_alfa.get().replace(",", ".")),
-                "iteraciones_por_temperatura": int(self.var_sa_iter_temp.get()),
-                "max_iteraciones": int(self.var_sa_max_iter.get()),
-            },
-            "algoritmo_genetico": {
-                "tamano_poblacion": int(self.var_ga_poblacion.get()),
-                "generaciones": int(self.var_ga_generaciones.get()),
-                "prob_cruza": float(self.var_ga_cruza.get().replace(",", ".")),
-                "prob_mutacion": float(self.var_ga_mutacion.get().replace(",", ".")),
-                "elitismo": int(self.var_ga_elitismo.get()),
-                "tamano_torneo": int(self.var_ga_torneo.get()),
-            },
-            "experimentos": {
-                "repeticiones_metaheuristicas": int(self.var_exp_repeticiones.get()),
-                "num_inicios_hill": int(self.var_exp_inicios.get()),
-                "semilla_base": int(self.var_exp_semilla.get()),
-                "profundidades_adversarias": profundidades,
-            },
-        }
+        errores = validar_parametros(config)
+        if errores:
+            raise ValueError("\n".join(errores))
+        return config
 
+    # ------------------------------------------------------------------
+    # Aplicación y estado del MLP
+    # ------------------------------------------------------------------
     def aplicar_a_escenario(self) -> list[str]:
         errores = self.validar_parametros()
         if errores:
-            self.var_mensaje.set("Corrija los parámetros antes de aplicar.")
             return errores
-        escenario = self.escenario
-        respaldo = escenario.clonar()
-        estado_anterior = json.dumps(escenario.a_dict(), sort_keys=True, ensure_ascii=False)
         try:
-            escenario.recursos["combustible"].cantidad = float(self.var_combustible.get().replace(",", "."))
-            escenario.recursos["combustible"].consumo_por_paso = float(
-                self.var_consumo_combustible.get().replace(",", ".")
-            )
-            escenario.recursos["capacidad"].cantidad = float(self.var_capacidad.get().replace(",", "."))
-            escenario.recursos["tiempo"].cantidad = float(self.var_tiempo.get().replace(",", "."))
-            escenario.recursos["tiempo"].consumo_por_paso = float(
-                self.var_consumo_tiempo.get().replace(",", ".")
-            )
-            escenario.recursos["presupuesto"].cantidad = float(self.var_presupuesto.get().replace(",", "."))
-            escenario.permitir_diagonal = bool(self.var_diagonal.get())
-            escenario.factor_costo_diagonal = float(self.var_factor_diagonal.get().replace(",", "."))
-            bloqueadas = _parsear_bloqueadas(self.var_comp_bloqueadas.get())
-            ocupadas = escenario.posiciones_ocupadas()
-            for f, c in bloqueadas:
-                if not escenario.dentro(f, c):
-                    raise ValueError(f"Celda bloqueada fuera de la cuadrícula: ({f}, {c})")
-                if (f, c) in ocupadas:
-                    raise ValueError(
-                        f"La celda bloqueada ({f}, {c}) está ocupada por un elemento."
-                    )
-            escenario.competidor = {
-                "nombre": self.var_comp_nombre.get().strip(),
-                "factor_costo": float(self.var_comp_costo.get().replace(",", ".")),
-                "factor_presupuesto": float(self.var_comp_presupuesto.get().replace(",", ".")),
-                "celdas_bloqueadas": bloqueadas,
-                "descripcion": escenario.competidor.get("descripcion", ""),
-            }
-            escenario.restringir_recursos_competidor()
-            errores_estructurales = escenario.validar()
-            if errores_estructurales:
-                self._restaurar(escenario, respaldo)
-                self.var_mensaje.set("El escenario resultante no es válido; no se aplicó.")
-                return errores_estructurales
-        except (ValueError, KeyError) as exc:
-            self._restaurar(escenario, respaldo)
-            self.var_mensaje.set(str(exc))
-            return [str(exc)]
-        estado_nuevo = json.dumps(escenario.a_dict(), sort_keys=True, ensure_ascii=False)
-        if estado_nuevo == estado_anterior:
-            self.var_mensaje.set("La configuración no cambió.")
-            return []
+            config = self.obtener_parametros()
+        except ValueError as exc:
+            return str(exc).splitlines()
+        self.escenario.parametros = config
+        self.parametros = config
+        errores_escenario = self.escenario.validar()
+        if errores_escenario:
+            return errores_escenario
         self.var_mensaje.set("Configuración aplicada al escenario.")
         if self.al_aplicar:
             self.al_aplicar()
         return []
 
-    @staticmethod
-    def _restaurar(escenario: Escenario, respaldo: Escenario) -> None:
-        escenario.recursos = respaldo.recursos
-        escenario.competidor = respaldo.competidor
-        escenario.permitir_diagonal = respaldo.permitir_diagonal
-        escenario.factor_costo_diagonal = respaldo.factor_costo_diagonal
-
     def _aplicar(self) -> None:
         errores = self.aplicar_a_escenario()
         if errores:
             self.var_mensaje.set("Errores: " + " | ".join(errores))
+            messagebox.showerror("Configuración inválida", "\n- ".join(errores))
+
+    def _solicitar_entrenamiento(self) -> None:
+        try:
+            config = self.obtener_parametros()
+        except ValueError as exc:
+            self.var_mensaje.set("Corrija los parámetros antes de entrenar.")
+            messagebox.showerror("Configuración inválida", str(exc))
+            return
+        if self.al_entrenar is None:
+            messagebox.showinfo(
+                "Entrenamiento",
+                "No hay un manejador de entrenamiento conectado a la interfaz.",
+            )
+            return
+        self.al_entrenar(config)
+
+    def actualizar_mlp(
+        self,
+        estado: str,
+        detalle: str = "",
+        metricas: dict | None = None,
+    ) -> None:
+        etiqueta = ETIQUETAS_ESTADO.get(estado, estado)
+        self.var_mlp_estado.set(etiqueta)
+        color = {
+            "cargado": "#2e7d32",
+            "terminado": "#2e7d32",
+            "entrenando": "#b26a00",
+            "error": "#b00020",
+            "no_cargado": "#52606d",
+            "no_disponible": "#b00020",
+        }.get(estado, "#1f4e79")
+        try:
+            self.etiqueta_mlp.configure(foreground=color)
+        except tk.TclError:
+            pass
+        texto = detalle
+        if metricas:
+            prueba = metricas.get("prueba", metricas)
+            if prueba:
+                texto = (
+                    f"MAE tiempo: {prueba.get('mae_tiempo', float('nan')):.4f} | "
+                    f"MSE tiempo: {prueba.get('mse_tiempo', float('nan')):.4f}\n"
+                    f"MAE combustible: {prueba.get('mae_combustible', float('nan')):.4f} | "
+                    f"MSE combustible: {prueba.get('mse_combustible', float('nan')):.4f}"
+                )
+                if detalle:
+                    texto = detalle + "\n" + texto
+        self.var_mlp_detalle.set(texto)
+
+    def establecer_habilitado(self, habilitado: bool) -> None:
+        estado = "normal" if habilitado else "disabled"
+        self._bloquear(self, estado)
+
+    def _bloquear(self, widget, estado: str) -> None:
+        for hijo in widget.winfo_children():
+            if isinstance(
+                hijo,
+                (ttk.Entry, ttk.Button, ttk.Checkbutton, ttk.Combobox),
+            ):
+                try:
+                    hijo.configure(state=estado)
+                except tk.TclError:
+                    pass
+            self._bloquear(hijo, estado)

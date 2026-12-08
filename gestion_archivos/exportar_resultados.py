@@ -1,4 +1,4 @@
-"""Exportación de resultados experimentales a CSV y planificación a JSON."""
+"""Exportación de resultados a CSV y de la planificación a JSON."""
 
 from __future__ import annotations
 
@@ -36,58 +36,14 @@ def _escribir_csv(filas: list[dict], columnas: list[str], ruta: Path) -> Path:
 def exportar_resultados_csv(
     resultados: Iterable[ResultadoEjecucion],
     ruta: str | Path,
-    modo: str = "sobrescribir",
 ) -> Path:
-    """Guarda resultados con el formato común de columnas.
-
-    ``modo='anexar'`` añade filas al archivo existente (sin repetir cabecera).
-    """
-    path = Path(ruta)
+    """Exporta una lista de resultados a CSV con columnas estables."""
     filas = [resultado.a_fila_csv() for resultado in resultados]
-    if modo not in {"sobrescribir", "anexar"}:
-        raise ValueError("modo debe ser 'sobrescribir' o 'anexar'")
-    if modo == "sobrescribir":
-        return _escribir_csv(filas, COLUMNAS_CSV, path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    existe = path.exists()
-    try:
-        with path.open("a", encoding="utf-8", newline="") as archivo:
-            escritor = csv.DictWriter(archivo, fieldnames=COLUMNAS_CSV, extrasaction="ignore")
-            if not existe or path.stat().st_size == 0:
-                escritor.writeheader()
-            for fila in filas:
-                escritor.writerow(fila)
-    except OSError as exc:
-        raise ErrorArchivo(f"No se pudo anexar a {path}: {exc}") from exc
-    return path
-
-
-def exportar_filas_csv(
-    filas: Iterable[dict],
-    ruta: str | Path,
-    columnas: list[str] | None = None,
-) -> Path:
-    """Exporta filas arbitrarias (resúmenes, comparaciones, juego)."""
-    filas = list(filas)
-    if not filas:
-        columnas = columnas or []
-    else:
-        columnas = columnas or list(filas[0].keys())
-    return _escribir_csv(filas, columnas, Path(ruta))
-
-
-def leer_resultados_csv(ruta: str | Path) -> list[dict]:
-    path = Path(ruta)
-    if not path.exists():
-        raise ErrorArchivo(f"No existe el CSV de resultados: {path}")
-    try:
-        with path.open("r", encoding="utf-8-sig", newline="") as archivo:
-            return list(csv.DictReader(archivo))
-    except OSError as exc:
-        raise ErrorArchivo(f"No se pudo leer {path}: {exc}") from exc
+    return _escribir_csv(filas, list(COLUMNAS_CSV), Path(ruta))
 
 
 def guardar_planificacion_json(plan: dict, ruta: str | Path) -> Path:
+    """Guarda la planificación final en JSON de forma atómica."""
     path = Path(ruta)
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporal = tempfile.mkstemp(
@@ -105,22 +61,13 @@ def guardar_planificacion_json(plan: dict, ruta: str | Path) -> Path:
     return path
 
 
-def exportar_juego_csv(juego, ruta: str | Path) -> Path:
-    filas = []
-    for celda in juego.matriz:
-        filas.append(
-            {
-                "empresa": celda["empresa"],
-                "competidor": celda["competidor"],
-                "pago_empresa": celda["pago_empresa"],
-                "pago_competidor": celda["pago_competidor"],
-                "costo_efectivo": celda["detalle"]["costo_efectivo"],
-                "riesgo": celda["detalle"]["riesgo"],
-                "evitar": json.dumps(celda["detalle"].get("evitar", [])),
-            }
-        )
-    return exportar_filas_csv(
-        filas,
-        ruta,
-        ["empresa", "competidor", "pago_empresa", "pago_competidor", "costo_efectivo", "riesgo", "evitar"],
-    )
+def leer_resultados_csv(ruta: str | Path) -> list[dict]:
+    """Lee un CSV de resultados y devuelve sus filas como diccionarios."""
+    path = Path(ruta)
+    if not path.exists():
+        raise ErrorArchivo(f"No existe el archivo: {path}")
+    try:
+        with path.open("r", encoding="utf-8", newline="") as archivo:
+            return list(csv.DictReader(archivo))
+    except OSError as exc:
+        raise ErrorArchivo(f"No se pudo leer {path}: {exc}") from exc

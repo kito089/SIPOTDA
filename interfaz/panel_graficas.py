@@ -69,7 +69,7 @@ class PanelGraficas(ttk.Frame):
 
     def actualizar(self, rutas: list[Path] | None = None) -> None:
         """Recarga la lista de gráficas disponibles desde disco o desde el resultado."""
-        if rutas:
+        if rutas is not None:
             candidatas = [Path(ruta) for ruta in rutas]
         else:
             candidatas = sorted(self.directorio.glob("*.png")) if self.directorio.exists() else []

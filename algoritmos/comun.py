@@ -1,26 +1,33 @@
-"""Utilidades compartidas por todos los algoritmos.
+"""Utilidades compartidas por A*, el algoritmo genético y la integración.
 
 Aquí viven la evaluación de soluciones, la planificación de rutas entre puntos
-obligatorios y la construcción del formato común :class:`Solucion`.  De este
-modo Greedy, A*, Hill Climbing, recocido, genético y la integración final
-utilizan exactamente las mismas reglas y restricciones.
+obligatorios, la administración del combustible y la construcción del formato
+común :class:`Solucion`.  Todos los algoritmos usan exactamente las mismas
+reglas para que sus resultados sean comparables.
+
+El costo de un desplazamiento se obtiene con el MLP (o con el modelo físico de
+referencia cuando no hay MLP) y se normaliza antes de combinarlo:
+
+``costo = λ · tiempo / tiempo_referencia + (1 - λ) · combustible / combustible_referencia``
 """
 
 from __future__ import annotations
 
-import math
 import random
 import time
 from dataclasses import dataclass, field
 from typing import Callable, Iterable
 
+from configuracion.parametros import combinar_parametros
 from modelos.escenario import Escenario
+from modelos.fisica import estimar_tramo
+from modelos.fuel_manager import FuelManager
 from modelos.solucion import PENALIZACION_BASE, Solucion, Tramo
 
 
 @dataclass
 class ResultadoBusqueda:
-    """Resultado interno de una búsqueda de un tramo."""
+    """Resultado interno de la búsqueda de un tramo (A*)."""
 
     exito: bool
     camino: list[tuple[int, int]] = field(default_factory=list)
@@ -45,13 +52,11 @@ class ResultadoBusqueda:
         }
 
 
+# ----------------------------------------------------------------------
+# Utilidades de órdenes
+# ----------------------------------------------------------------------
 def normalizar_orden(escenario: Escenario, orden: Iterable[int] | None) -> list[int]:
-    """Devuelve una permutación válida de todos los ids de entrega.
-
-    Si no se proporciona un orden se usa el orden de aparición del escenario.
-    Se lanzan errores explícitos ante duplicados o ids inexistentes para no
-    evaluar soluciones ambiguas.
-    """
+    """Devuelve una permutación válida de todos los ids de entrega."""
     ids = [e.id for e in escenario.entregas]
     if orden is None:
         return ids
@@ -70,23 +75,17 @@ def orden_aleatorio(rng: random.Random, escenario: Escenario) -> list[int]:
     return ids
 
 
-def orden_vecino_mas_cercano(escenario: Escenario, posicion_inicial=None) -> list[int]:
-    """Heurística constructiva basada en distancia Manhattan.
-
-    Se usa como una de las soluciones iniciales de Hill Climbing y del
-    algoritmo genético.  No sustituye a los algoritmos: solo genera un orden
-    de partida razonable.
-    """
+def orden_vecino_mas_cercano(
+    escenario: Escenario, posicion_inicial: tuple[int, int] | None = None
+) -> list[int]:
+    """Heurística constructiva basada en distancia Manhattan."""
     pendientes = {e.id: e for e in escenario.entregas}
     posicion = posicion_inicial or escenario.inicio
     orden: list[int] = []
     while pendientes:
         siguiente = min(
             pendientes.values(),
-            key=lambda e: (
-                escenario.distancia_manhattan(posicion, e.posicion),
-                e.id,
-            ),
+            key=lambda e: (escenario.distancia_manhattan(posicion, e.posicion), e.id),
         )
         orden.append(siguiente.id)
         posicion = siguiente.posicion
@@ -97,7 +96,7 @@ def orden_vecino_mas_cercano(escenario: Escenario, posicion_inicial=None) -> lis
 def generar_vecino_intercambio(
     orden: list[int], rng: random.Random
 ) -> tuple[list[int], tuple[int, int] | None]:
-    """Intercambia dos posiciones distintas (vecindad de Hill Climbing)."""
+    """Intercambia dos posiciones distintas (vecindad de búsqueda local)."""
     if len(orden) < 2:
         return list(orden), None
     i, j = rng.sample(range(len(orden)), 2)
@@ -106,290 +105,543 @@ def generar_vecino_intercambio(
     return vecino, (i, j)
 
 
-def costo_camino(
-    escenario: Escenario,
-    camino: list[tuple[int, int]],
-    factor_costo: float = 1.0,
-    modo: str = "costo",
-) -> float:
-    """Costo de un camino ya construido (sin contar la celda inicial)."""
-    total = 0.0
-    for (f1, c1), (f2, c2) in zip(camino, camino[1:]):
-        if modo == "pasos":
-            total += 1.0
-            continue
-        celda = escenario.obtener_celda(f2, c2)
-        incremento = celda.costo * factor_costo
-        if f1 != f2 and c1 != c2:
-            incremento *= escenario.factor_costo_diagonal
-        total += incremento
-    return total
-
-
-def construir_solucion(
-    escenario: Escenario,
-    orden: Iterable[int],
-    tramos: list[Tramo],
-    algoritmo: str = "",
-) -> Solucion:
-    """Evalúa una secuencia de entregas y sus tramos con las restricciones.
-
-    Restricciones comprobadas:
-    - capacidad: carga total inicial <= capacidad disponible;
-    - combustible: pasos totales * consumo por paso <= límite;
-    - tiempo: pasos totales * consumo por paso <= límite;
-    - presupuesto: costo total <= límite.
-
-    Las soluciones inválidas reciben una penalización grande para que las
-    metaheurísticas puedan compararlas sin perder información del costo real.
-    """
-    orden = normalizar_orden(escenario, orden)
-    solucion = Solucion(orden_entregas=list(orden), rutas=list(tramos))
-    solucion.valida = True
-    solucion.costo_total = sum(t.costo for t in tramos)
-    solucion.pasos = sum(max(0, t.pasos) for t in tramos)
-    solucion.combustible_consumido = (
-        solucion.pasos * escenario.consumo_por_paso("combustible", 1.0)
-    )
-    solucion.tiempo_consumido = solucion.pasos * escenario.consumo_por_paso("tiempo", 1.0)
-    solucion.presupuesto_consumido = solucion.costo_total
-    solucion.carga_maxima = sum(e.demanda for e in escenario.entregas)
-
-    nombres = ["Inicio"]
-    nombres += [
-        escenario.obtener_entrega(i).nombre
-        for i in orden
-        if escenario.obtener_entrega(i) is not None
-    ]
-    nombres.append("Destino")
-    solucion.detalle.update(
-        {
-            "secuencia": nombres,
-            "orden_nombres": nombres[1:-1],
-            "algoritmo": algoritmo,
-            "tramos": len(tramos),
-            "recursos": {
-                "combustible": round(solucion.combustible_consumido, 6),
-                "capacidad": round(solucion.carga_maxima, 6),
-                "tiempo": round(solucion.tiempo_consumido, 6),
-                "presupuesto": round(solucion.presupuesto_consumido, 6),
-            },
-        }
-    )
-
-    if len(tramos) != len(orden) + 1:
-        solucion.marcar_invalida(
-            "La planificación no contiene todos los tramos obligatorios.",
-            PENALIZACION_BASE,
-        )
-        return solucion
-
-    capacidad = escenario.limite_recurso("capacidad", float("inf"))
-    if solucion.carga_maxima > capacidad + 1e-9:
-        solucion.marcar_invalida(
-            f"Capacidad insuficiente: carga {solucion.carga_maxima:g} > "
-            f"capacidad {capacidad:g}."
-        )
-
-    limites = {
-        "combustible": (
-            solucion.combustible_consumido,
-            escenario.limite_recurso("combustible", float("inf")),
-            "combustible",
-        ),
-        "tiempo": (
-            solucion.tiempo_consumido,
-            escenario.limite_recurso("tiempo", float("inf")),
-            "tiempo",
-        ),
-        "presupuesto": (
-            solucion.presupuesto_consumido,
-            escenario.limite_recurso("presupuesto", float("inf")),
-            "presupuesto",
-        ),
-    }
-    for nombre, (uso, limite, _) in limites.items():
-        if uso > limite + 1e-9:
-            solucion.marcar_invalida(
-                f"Exceso de {nombre}: uso {uso:.2f} > límite {limite:.2f}."
-            )
-
-    if not solucion.valida:
-        exceso = max(
-            0.0,
-            solucion.costo_total
-            - escenario.limite_recurso("presupuesto", float("inf")),
-            0.0,
-            solucion.combustible_consumido
-            - escenario.limite_recurso("combustible", float("inf")),
-            0.0,
-            solucion.tiempo_consumido - escenario.limite_recurso("tiempo", float("inf")),
-        )
-        solucion.penalizacion = max(
-            solucion.penalizacion,
-            PENALIZACION_BASE + 1_000.0 * len(solucion.violaciones) + 100.0 * exceso,
-        )
-    return solucion
-
-
-def planificar_con_buscador(
-    escenario: Escenario,
-    orden: Iterable[int] | None,
-    buscador: Callable,
-    evitar: set[tuple[int, int]] | None = None,
-    factor_costo: float = 1.0,
-    modo: str = "costo",
-    max_pasos_por_tramo: int | None = None,
-    nombre_algoritmo: str = "",
-) -> tuple[Solucion, dict]:
-    """Construye una solución completa llamando al buscador para cada tramo."""
-    orden = normalizar_orden(escenario, orden)
-    evitar = set(evitar or ())
-    puntos = [("Inicio", escenario.inicio)]
-    puntos += [
-        (escenario.obtener_entrega(i).nombre, escenario.obtener_entrega(i).posicion)
-        for i in orden
-    ]
-    puntos.append(("Destino", escenario.destino))
-
-    tramos: list[Tramo] = []
-    nodos_expandidos = 0
-    nodos_generados = 0
-    iteraciones = 0
-    for (nombre_o, origen), (nombre_d, destino) in zip(puntos, puntos[1:]):
-        resultado = buscador(
-            escenario,
-            origen,
-            destino,
-            evitar=evitar,
-            factor_costo=factor_costo,
-            modo=modo,
-            max_pasos=max_pasos_por_tramo,
-        )
-        nodos_expandidos += resultado.nodos_expandidos
-        nodos_generados += resultado.nodos_generados
-        iteraciones += resultado.iteraciones
-        if not resultado.exito:
-            solucion = construir_solucion(escenario, orden, tramos, nombre_algoritmo)
-            solucion.marcar_invalida(
-                f"No hay ruta entre {nombre_o} y {nombre_d}: {resultado.mensaje}"
-            )
-            return solucion, {
-                "nodos_expandidos": nodos_expandidos,
-                "nodos_generados": nodos_generados,
-                "iteraciones": iteraciones,
-                "tramo_fallido": f"{nombre_o}->{nombre_d}",
-            }
-        tramos.append(
-            Tramo(
-                origen_nombre=nombre_o,
-                destino_nombre=nombre_d,
-                origen=origen,
-                destino=destino,
-                camino=resultado.camino,
-                costo=resultado.costo,
-                pasos=max(0, len(resultado.camino) - 1),
-                algoritmo=nombre_algoritmo,
-            )
-        )
-    solucion = construir_solucion(escenario, orden, tramos, nombre_algoritmo)
-    return solucion, {
-        "nodos_expandidos": nodos_expandidos,
-        "nodos_generados": nodos_generados,
-        "iteraciones": iteraciones,
-    }
-
-
+# ----------------------------------------------------------------------
+# Planificador de rutas
+# ----------------------------------------------------------------------
 class PlanificadorRutas:
-    """Planificador con caché de tramos óptimos (A* por defecto).
+    """Planifica y evalúa rutas con A* + MLP + FuelManager.
 
-    Las metaheurísticas evalúan muchos órdenes de entrega para el mismo
-    escenario.  Cachear los tramos evita repetir búsquedas idénticas y hace
-    comparables los presupuestos de evaluación: el número de evaluaciones se
-    cuenta en el algoritmo, no en la caché.
+    - A* calcula el camino de menor costo entre dos puntos obligatorios.
+    - El MLP estima tiempo y combustible por paso; si no hay MLP se usa el
+      modelo físico documentado.
+    - FuelManager controla el tanque, la reserva y las recargas.
+    - La caché de tramos se indexa por ``(origen, destino, carga)`` para no
+      mezclar estimaciones de distintos niveles de carga.
     """
 
     def __init__(
         self,
         escenario: Escenario,
+        modelo=None,
+        config: dict | None = None,
         evitar: set[tuple[int, int]] | None = None,
-        factor_costo: float = 1.0,
-        modo: str = "costo",
-        buscador: Callable | None = None,
     ) -> None:
         self.escenario = escenario
+        self.modelo = modelo
+        self.config = combinar_parametros(config or escenario.configuracion())
+        self.vehiculo = self.config["vehiculo"]
+        self.astar_cfg = self.config["astar"]
         self.evitar = set(evitar or ())
-        self.factor_costo = factor_costo
-        self.modo = modo
-        self._cache: dict[tuple[tuple[int, int], tuple[int, int]], Tramo | None] = {}
-        self._buscador = buscador or self._buscador_astar
+        self._cache: dict[tuple, tuple | None] = {}
+        self._paso_cache: dict[tuple[int, int, float], tuple[float, float, float]] = {}
+        self._min_paso_cache: dict[float, float] = {}
         self.nodos_expandidos = 0
         self.nodos_generados = 0
         self.consultas_busqueda = 0
 
-    @staticmethod
-    def _buscador_astar(escenario, inicio, fin, **kwargs):
-        from algoritmos.busqueda_heuristica.astar import buscar_ruta
+    # ------------------------------------------------------------------
+    # Estimaciones por paso
+    # ------------------------------------------------------------------
+    @property
+    def _lambda(self) -> float:
+        return float(self.astar_cfg["lambda"])
 
-        return buscar_ruta(escenario, inicio, fin, **kwargs)
+    @property
+    def _tiempo_ref(self) -> float:
+        return max(1e-9, float(self.astar_cfg["tiempo_referencia"]))
 
-    def _tramo(
-        self, origen: tuple[int, int], destino: tuple[int, int], nombre_o: str, nombre_d: str
-    ) -> Tramo | None:
-        clave = (origen, destino)
-        if clave in self._cache:
-            return self._cache[clave]
-        resultado = self._buscador(
-            self.escenario,
-            origen,
-            destino,
-            evitar=self.evitar,
-            factor_costo=self.factor_costo,
-            modo=self.modo,
-            max_pasos=None,
+    @property
+    def _combustible_ref(self) -> float:
+        return max(1e-9, float(self.astar_cfg["combustible_referencia"]))
+
+    def _estimar(
+        self,
+        distancia: float,
+        celda,
+        carga: float,
+    ) -> tuple[float, float]:
+        velocidad = float(self.vehiculo["velocidad_promedio"])
+        capacidad = float(self.vehiculo["capacidad_carga"])
+        if self.modelo is not None:
+            return self.modelo.predecir_tramo(
+                distancia=distancia,
+                terreno=celda.terreno,
+                factor_resistencia=celda.factor_resistencia,
+                congestion=celda.congestion,
+                velocidad_promedio=velocidad,
+                carga_actual=carga,
+                capacidad_carga=capacidad,
+            )
+        return estimar_tramo(
+            distancia=distancia,
+            terreno=celda.terreno,
+            factor_resistencia=celda.factor_resistencia,
+            congestion=celda.congestion,
+            velocidad_promedio=velocidad,
+            carga_actual=carga,
+            capacidad_carga=capacidad,
         )
-        self.nodos_expandidos += resultado.nodos_expandidos
-        self.nodos_generados += resultado.nodos_generados
-        self.consultas_busqueda += 1
-        if not resultado.exito:
-            self._cache[clave] = None
+
+    def _costo_normalizado(self, tiempo: float, combustible: float) -> float:
+        return self._lambda * (tiempo / self._tiempo_ref) + (
+            1.0 - self._lambda
+        ) * (combustible / self._combustible_ref)
+
+    def _estimar_paso(
+        self, fila: int, columna: int, carga: float
+    ) -> tuple[float, float, float]:
+        clave = (int(fila), int(columna), round(float(carga), 3))
+        if clave not in self._paso_cache:
+            celda = self.escenario.obtener_celda(fila, columna)
+            tiempo, combustible = self._estimar(1.0, celda, carga)
+            self._paso_cache[clave] = (
+                tiempo,
+                combustible,
+                self._costo_normalizado(tiempo, combustible),
+            )
+        return self._paso_cache[clave]
+
+    def _min_paso(self, carga: float) -> float:
+        clave = round(float(carga), 3)
+        if clave not in self._min_paso_cache:
+            minimo = float("inf")
+            for fila in range(self.escenario.filas):
+                for columna in range(self.escenario.columnas):
+                    if not self.escenario.es_transitable(fila, columna):
+                        continue
+                    minimo = min(minimo, self._estimar_paso(fila, columna, carga)[2])
+            self._min_paso_cache[clave] = minimo if minimo != float("inf") else 1.0
+        return self._min_paso_cache[clave]
+
+    # ------------------------------------------------------------------
+    # Búsqueda de tramos
+    # ------------------------------------------------------------------
+    def _tramo(
+        self,
+        origen: tuple[int, int],
+        destino: tuple[int, int],
+        nombre_o: str,
+        nombre_d: str,
+        carga: float,
+    ) -> Tramo | None:
+        clave = (origen, destino, round(float(carga), 3))
+        if clave not in self._cache:
+            minimo = self._min_paso(carga)
+            resultado = self._buscar_astar(
+                origen,
+                destino,
+                carga=carga,
+                costo_paso=lambda f, c: self._estimar_paso(f, c, carga)[2],
+                heuristica=lambda pos, fin: (
+                    abs(pos[0] - fin[0]) + abs(pos[1] - fin[1])
+                )
+                * minimo,
+            )
+            self.nodos_expandidos += resultado.nodos_expandidos
+            self.nodos_generados += resultado.nodos_generados
+            self.consultas_busqueda += 1
+            if not resultado.exito:
+                self._cache[clave] = None
+            else:
+                tiempo = 0.0
+                combustible = 0.0
+                for f, c in resultado.camino[1:]:
+                    t, comb, _ = self._estimar_paso(f, c, carga)
+                    tiempo += t
+                    combustible += comb
+                self._cache[clave] = (
+                    list(resultado.camino),
+                    max(0, len(resultado.camino) - 1),
+                    tiempo,
+                    combustible,
+                    resultado.algoritmo,
+                )
+        datos = self._cache[clave]
+        if datos is None:
             return None
-        tramo = Tramo(
+        camino, pasos, tiempo, combustible, algoritmo = datos
+        return Tramo(
             origen_nombre=nombre_o,
             destino_nombre=nombre_d,
             origen=origen,
             destino=destino,
-            camino=resultado.camino,
-            costo=resultado.costo,
-            pasos=max(0, len(resultado.camino) - 1),
-            algoritmo=resultado.algoritmo or "A*",
+            camino=list(camino),
+            pasos=pasos,
+            tiempo=tiempo,
+            combustible=combustible,
+            algoritmo=algoritmo or "A*",
+            carga=float(carga),
         )
-        self._cache[clave] = tramo
-        return tramo
 
-    def evaluar(self, orden: Iterable[int] | None, algoritmo: str = "") -> Solucion:
-        orden = normalizar_orden(self.escenario, orden)
-        puntos = [("Inicio", self.escenario.inicio)]
-        puntos += [
-            (self.escenario.obtener_entrega(i).nombre, self.escenario.obtener_entrega(i).posicion)
-            for i in orden
-        ]
-        puntos.append(("Destino", self.escenario.destino))
-        tramos: list[Tramo] = []
-        for (nombre_o, origen), (nombre_d, destino) in zip(puntos, puntos[1:]):
-            tramo = self._tramo(origen, destino, nombre_o, nombre_d)
-            if tramo is None:
-                solucion = construir_solucion(self.escenario, orden, tramos, algoritmo)
-                solucion.marcar_invalida(
-                    f"No hay ruta entre {nombre_o} y {nombre_d}."
+    def _buscar_astar(self, origen, destino, carga, costo_paso, heuristica):
+        from algoritmos.astar import buscar_ruta
+
+        return buscar_ruta(
+            self.escenario,
+            origen,
+            destino,
+            evitar=self.evitar,
+            costo_paso=costo_paso,
+            heuristica=heuristica,
+            nombre="A* + MLP" if self.modelo is not None else "A* físico",
+        )
+
+    def _ranking_estaciones(
+        self,
+        desde: tuple[int, int],
+        destino: tuple[int, int],
+        carga: float,
+        fuel: FuelManager,
+        evitar: set[tuple[int, int]],
+    ) -> list[tuple[float, float, tuple[int, int]]]:
+        """Estaciones ordenadas por consumo total estimado (A* + MLP).
+
+        El criterio es el combustible que costaría ir a la estación y desde
+        ella al destino, no la distancia geométrica. Solo se consideran
+        estaciones alcanzables con la autonomía actual que además permiten
+        llegar al destino con el tanque lleno (capacidad útil = capacidad -
+        reserva). El resultado es determinista.
+        """
+        candidatas: list[tuple[float, float, tuple[int, int]]] = []
+        for estacion in self.escenario.estaciones:
+            if estacion == desde or estacion in evitar:
+                continue
+            ida = self._tramo(desde, estacion, "Actual", "Estación", carga)
+            if ida is None or ida.combustible > fuel.autonomia + 1e-9:
+                continue
+            vuelta = self._tramo(estacion, destino, "Estación", "Destino", carga)
+            if vuelta is None or vuelta.combustible > fuel.capacidad_util + 1e-9:
+                continue
+            candidatas.append(
+                (
+                    round(ida.combustible + vuelta.combustible, 9),
+                    round(ida.combustible, 9),
+                    estacion,
                 )
-                return solucion
-            tramos.append(tramo)
-        return construir_solucion(self.escenario, orden, tramos, algoritmo)
+            )
+        candidatas.sort(key=lambda item: (item[0], item[1], item[2]))
+        return candidatas
 
+    def _estacion_salida(
+        self,
+        desde: tuple[int, int],
+        carga: float,
+        autonomia: float,
+        evitar: set[tuple[int, int]],
+    ) -> tuple[int, int] | None:
+        """Estación más barata alcanzable desde ``desde`` con ``autonomia`` L.
+
+        Se usa para comprobar, antes de comprometer un tramo, que tras la
+        entrega el vehículo podrá repostar sin tocar la reserva.
+        """
+        candidatas: list[tuple[float, tuple[int, int]]] = []
+        for estacion in self.escenario.estaciones:
+            if estacion == desde or estacion in evitar:
+                continue
+            tramo = self._tramo(desde, estacion, "Entrega", "Estación", carga)
+            if tramo is None or tramo.combustible > autonomia + 1e-9:
+                continue
+            candidatas.append((round(tramo.combustible, 9), estacion))
+        if not candidatas:
+            return None
+        candidatas.sort(key=lambda item: (item[0], item[1]))
+        return candidatas[0][1]
+
+    def _registrar_tramo(
+        self,
+        tramos: list[Tramo],
+        tramo: Tramo,
+        fuel: FuelManager,
+        *,
+        recargar: bool = False,
+    ) -> None:
+        """Consume el tramo una sola vez y registra el nivel del tanque."""
+        tramo.nivel_antes = fuel.nivel
+        fuel.consumir(
+            tramo.combustible,
+            referencia=f"{tramo.origen_nombre} -> {tramo.destino_nombre}",
+        )
+        tramo.nivel_despues = fuel.nivel
+        if recargar:
+            tramo.recarga = True
+            tramo.recarga_litros = fuel.recargar(
+                referencia=f"Estación {tramo.destino}"
+            )
+        tramos.append(tramo)
+
+    def _planificar_tramo(
+        self,
+        fuel: FuelManager,
+        origen: tuple[int, int],
+        destino: tuple[int, int],
+        nombre_o: str,
+        nombre_d: str,
+        carga: float,
+        *,
+        es_final: bool = False,
+    ) -> tuple[list[Tramo], str]:
+        """Planifica un trayecto entre dos puntos obligatorios.
+
+        Devuelve ``(tramos, motivo)``. Si ``motivo`` está vacío el trayecto se
+        completó; en caso contrario ``tramos`` contiene lo recorrido hasta el
+        bloqueo y ``motivo`` identifica la restricción exacta que lo impidió.
+
+        Estrategia de combustible
+        -------------------------
+        1. Si el tramo directo cabe en la autonomía, se comprueba además que al
+           llegar al destino quede autonomía para alcanzar una estación
+           (``nivel - reserva >= consumo_hasta_estación``).  Esa comprobación
+           solo aplica si el escenario declara estaciones, si el tramo no es el
+           destino final y si el propio destino no es una estación: sin
+           estaciones no existe alternativa de recarga y exigirla invalidaría
+           rutas factibles.
+        2. Si esa comprobación falla, se intenta un desvío *antes* de la entrega
+           hacia la estación de menor consumo total estimado.
+        3. Si el tramo directo no cabe, se reposta en la estación de menor
+           consumo total que permita continuar hacia el destino.
+        Las estaciones visitadas dentro de un mismo trayecto no se repiten, lo
+        que evita ciclos.
+        """
+        tramos: list[Tramo] = []
+        posicion = origen
+        nombre_actual = nombre_o
+        visitadas: set[tuple[int, int]] = set()
+        limite = len(self.escenario.estaciones) + 2
+        for _ in range(limite):
+            directo = self._tramo(posicion, destino, nombre_actual, nombre_d, carga)
+            if directo is None:
+                return (
+                    tramos,
+                    f"No existe un camino transitable de {nombre_actual} a "
+                    f"{nombre_d}.",
+                )
+            if fuel.puede_completar(directo.combustible):
+                autonomia_llegada = fuel.autonomia - directo.combustible
+                # La comprobación conservadora de "poder llegar a una estación
+                # tras la entrega" solo tiene sentido si el escenario declara
+                # estaciones.  Sin estaciones la única política aplicable es
+                # la autonomía del tanque: exigir una recarga imposible
+                # invalidaría rutas perfectamente factibles.
+                if (
+                    es_final
+                    or not self.escenario.estaciones
+                    or destino in self.escenario.estaciones
+                ):
+                    self._registrar_tramo(tramos, directo, fuel)
+                    return tramos, ""
+                estacion_post = self._estacion_salida(
+                    destino, carga, autonomia_llegada, visitadas
+                )
+                if estacion_post is not None:
+                    self._registrar_tramo(tramos, directo, fuel)
+                    return tramos, ""
+                desvio = self._ranking_estaciones(
+                    posicion, destino, carga, fuel, visitadas
+                )
+                if desvio:
+                    estacion = desvio[0][2]
+                    leg = self._tramo(
+                        posicion, estacion, nombre_actual, "Estación", carga
+                    )
+                    if leg is not None and fuel.puede_completar(leg.combustible):
+                        self._registrar_tramo(tramos, leg, fuel, recargar=True)
+                        visitadas.add(estacion)
+                        posicion, nombre_actual = estacion, "Estación"
+                        continue
+                return (
+                    tramos,
+                    f"Al llegar a {nombre_d} quedarían "
+                    f"{fuel.nivel - directo.combustible:.2f} L (autonomía "
+                    f"{max(0.0, autonomia_llegada):.2f} L tras la reserva de "
+                    f"{fuel.reserva:.2f} L), insuficiente para alcanzar una "
+                    "estación desde la entrega, y no existe un desvío previo "
+                    "alcanzable.",
+                )
+            ranking = self._ranking_estaciones(
+                posicion, destino, carga, fuel, visitadas
+            )
+            if not ranking:
+                return (
+                    tramos,
+                    f"El trayecto directo {nombre_actual} -> {nombre_d} requiere "
+                    f"{directo.combustible:.2f} L y la autonomía útil es "
+                    f"{fuel.autonomia:.2f} L (nivel {fuel.nivel:.2f} L - reserva "
+                    f"{fuel.reserva:.2f} L); no hay estación alcanzable desde "
+                    f"{nombre_actual} que permita continuar.",
+                )
+            estacion = ranking[0][2]
+            leg = self._tramo(posicion, estacion, nombre_actual, "Estación", carga)
+            if leg is None or not fuel.puede_completar(leg.combustible):
+                return (
+                    tramos,
+                    f"La estación {estacion} no es alcanzable desde "
+                    f"{nombre_actual} con {fuel.autonomia:.2f} L de autonomía útil.",
+                )
+            self._registrar_tramo(tramos, leg, fuel, recargar=True)
+            visitadas.add(estacion)
+            posicion, nombre_actual = estacion, "Estación"
+        return (
+            tramos,
+            f"No se pudo completar {nombre_o} -> {nombre_d} tras visitar "
+            f"{len(visitadas)} estación(es) sin encontrar un tramo alcanzable.",
+        )
+
+    # ------------------------------------------------------------------
+    # Evaluación de una secuencia completa
+    # ------------------------------------------------------------------
+    def evaluar(self, orden: Iterable[int] | None, algoritmo: str = "") -> Solucion:
+        try:
+            orden = normalizar_orden(self.escenario, orden)
+        except ValueError as exc:
+            solucion = Solucion(orden_entregas=[], valida=False)
+            solucion.marcar_invalida(str(exc))
+            return solucion
+
+        vehiculo = self.vehiculo
+        capacidad = float(vehiculo["capacidad_carga"])
+        carga_inicial = float(vehiculo["carga_inicial"])
+        demanda_total = sum(e.demanda for e in self.escenario.entregas)
+
+        solucion = Solucion(
+            orden_entregas=list(orden),
+            carga_inicial=carga_inicial,
+            valida=True,
+        )
+        solucion.detalle.update(
+            {
+                "orden_nombres": [],
+                "secuencia": [],
+                "algoritmo": algoritmo,
+                "lambda": self._lambda,
+                "tiempo_referencia": self._tiempo_ref,
+                "combustible_referencia": self._combustible_ref,
+            }
+        )
+        if carga_inicial > capacidad + 1e-9:
+            solucion.marcar_invalida(
+                f"Carga inicial {carga_inicial:g} kg > capacidad {capacidad:g} kg."
+            )
+        if demanda_total > capacidad + 1e-9:
+            solucion.marcar_invalida(
+                f"Demanda total {demanda_total:g} kg > capacidad {capacidad:g} kg."
+            )
+        if carga_inicial + 1e-9 < demanda_total:
+            solucion.marcar_invalida(
+                f"Carga inicial {carga_inicial:g} kg < demanda total "
+                f"{demanda_total:g} kg."
+            )
+
+        fuel = FuelManager(
+            capacidad_tanque=float(vehiculo["capacidad_tanque"]),
+            reserva_seguridad=float(vehiculo["reserva_seguridad"]),
+            combustible_inicial=float(vehiculo["combustible_inicial"]),
+        )
+        solucion.combustible_inicial = fuel.nivel_inicial
+        solucion.capacidad_tanque = fuel.capacidad
+        solucion.reserva_seguridad = fuel.reserva
+        solucion.autonomia_inicial = fuel.autonomia
+        if fuel.autonomia <= 1e-9:
+            solucion.marcar_invalida(
+                f"El combustible inicial ({fuel.nivel:.2f} L) no supera la "
+                f"reserva de seguridad ({fuel.reserva:.2f} L); la autonomía útil "
+                "es 0 L y no se puede iniciar el recorrido."
+            )
+            solucion.detalle["motivo_combustible"] = solucion.violaciones[-1]
+            solucion.detalle["combustible"] = fuel.estado()
+            solucion.penalizacion = max(
+                solucion.penalizacion,
+                PENALIZACION_BASE + 1000.0 * len(solucion.violaciones),
+            )
+            return solucion
+
+        puntos: list[tuple[str, tuple[int, int], object | None]] = [
+            ("Inicio", self.escenario.inicio, None)
+        ]
+        for id_entrega in orden:
+            entrega = self.escenario.obtener_entrega(id_entrega)
+            if entrega is None:
+                solucion.marcar_invalida(f"No existe la entrega {id_entrega}.")
+                return solucion
+            puntos.append((entrega.nombre, entrega.posicion, entrega))
+        puntos.append(("Destino", self.escenario.destino, None))
+
+        carga_actual = carga_inicial
+        tramos: list[Tramo] = []
+        secuencia = ["Inicio"]
+        motivo_bloqueo = ""
+        for indice, ((nombre_o, origen, _), (nombre_d, destino, entrega)) in enumerate(
+            zip(puntos, puntos[1:])
+        ):
+            es_final = indice == len(puntos) - 2
+            tramos_trayecto, motivo = self._planificar_tramo(
+                fuel,
+                origen,
+                destino,
+                nombre_o,
+                nombre_d,
+                carga_actual,
+                es_final=es_final,
+            )
+            for tramo in tramos_trayecto:
+                tramos.append(tramo)
+                if tramo.recarga:
+                    secuencia.append("Estación")
+            if motivo:
+                motivo_bloqueo = (
+                    f"No se pudo completar {nombre_o} -> {nombre_d}: {motivo}"
+                )
+                solucion.marcar_invalida(motivo_bloqueo)
+                break
+            secuencia.append(nombre_d)
+            if entrega is not None:
+                carga_actual = max(0.0, carga_actual - float(entrega.demanda))
+                solucion.detalle["orden_nombres"].append(entrega.nombre)
+
+        solucion.rutas = tramos
+        solucion.pasos = sum(t.pasos for t in tramos)
+        solucion.tiempo_consumido = sum(t.tiempo for t in tramos)
+        solucion.combustible_consumido = fuel.consumido_total
+        solucion.combustible_restante = fuel.nivel
+        solucion.recargas = fuel.recargas
+        solucion.costo_total = self._costo_normalizado(
+            solucion.tiempo_consumido, solucion.combustible_consumido
+        )
+        solucion.detalle.update(
+            {
+                "secuencia": secuencia,
+                "tramos": len(tramos),
+                "carga_transportada": min(carga_inicial, demanda_total),
+                "demanda_total": demanda_total,
+                "carga_final": carga_actual,
+                "estaciones_visitadas": [
+                    list(t.destino) for t in tramos if t.recarga
+                ],
+                "recargas_detalle": [
+                    evento.a_dict()
+                    for evento in fuel.historial
+                    if evento.tipo == "recarga"
+                ],
+                "combustible": fuel.estado(),
+                "motivo_combustible": motivo_bloqueo,
+            }
+        )
+        if len(tramos) == 0 and solucion.valida:
+            solucion.marcar_invalida("La planificación no generó tramos.")
+        if not solucion.valida:
+            solucion.penalizacion = max(
+                solucion.penalizacion,
+                PENALIZACION_BASE + 1000.0 * len(solucion.violaciones),
+            )
+        return solucion
+
+    # ------------------------------------------------------------------
+    # Compatibilidad y métricas
+    # ------------------------------------------------------------------
     def distancia(self, origen: tuple[int, int], destino: tuple[int, int]) -> float:
-        tramo = self._tramo(origen, destino, "A", "B")
-        return tramo.costo if tramo else float("inf")
+        tramo = self._tramo(origen, destino, "A", "B", 0.0)
+        if tramo is None:
+            return float("inf")
+        return self._costo_normalizado(tramo.tiempo, tramo.combustible)
 
     def metricas_cache(self) -> dict:
         return {

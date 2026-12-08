@@ -1,28 +1,36 @@
-"""Experimentación reproducible, métricas y gráficas."""
+"""Experimentación reproducible, métricas, gráficas y entrenamiento del MLP."""
 
-from .metricas import resumir_resultados, resumir_desde_csv, estadisticas
-from .comparaciones import comparar_desde_csv, verificar_equivalencia_adversaria
+from .datos_mlp import dividir_dataset, generar_dataset
 from .ejecutar_experimentos import (
     construir_planificacion_final,
     ejecutar_todo,
-    experimento_adversario,
-    experimento_hill_climbing,
-    experimento_juego,
-    experimento_metaheuristicas,
 )
-from .graficas import generar_todas_las_graficas
+from .graficas import generar_graficas_planificacion
+from .modelo_mlp import (
+    ESTADO_CARGADO,
+    ESTADO_ERROR,
+    ESTADO_NO_CARGADO,
+    ESTADO_NO_DISPONIBLE,
+    ETIQUETAS_ESTADO,
+    ModeloMLP,
+    cargar_modelo,
+    entrenar_modelo,
+    estado_modelo,
+)
 
 __all__ = [
-    "resumir_resultados",
-    "resumir_desde_csv",
-    "estadisticas",
-    "comparar_desde_csv",
-    "verificar_equivalencia_adversaria",
+    "dividir_dataset",
+    "generar_dataset",
     "construir_planificacion_final",
     "ejecutar_todo",
-    "experimento_adversario",
-    "experimento_hill_climbing",
-    "experimento_juego",
-    "experimento_metaheuristicas",
-    "generar_todas_las_graficas",
+    "generar_graficas_planificacion",
+    "ESTADO_CARGADO",
+    "ESTADO_ERROR",
+    "ESTADO_NO_CARGADO",
+    "ESTADO_NO_DISPONIBLE",
+    "ETIQUETAS_ESTADO",
+    "ModeloMLP",
+    "cargar_modelo",
+    "entrenar_modelo",
+    "estado_modelo",
 ]

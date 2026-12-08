@@ -1,5 +1,5 @@
 {
-  "esquema": "sipotda.escenario/1",
+  "esquema": "sipotda.escenario/2",
   "id": "pasillo_estrecho",
   "nombre": "Pasillo urbano estrecho",
   "filas": 12,
@@ -18,36 +18,28 @@
       "nombre": "Farmacia Este",
       "fila": 2,
       "columna": 8,
-      "demanda": 3.0,
-      "tarifa": 70.0,
-      "prioridad": 1
+      "demanda": 3.0
     },
     {
       "id": 2,
       "nombre": "Taller Central",
       "fila": 5,
       "columna": 5,
-      "demanda": 4.0,
-      "tarifa": 70.0,
-      "prioridad": 1
+      "demanda": 4.0
     },
     {
       "id": 3,
       "nombre": "Bodega Oeste",
       "fila": 8,
       "columna": 3,
-      "demanda": 3.0,
-      "tarifa": 70.0,
-      "prioridad": 1
+      "demanda": 3.0
     },
     {
       "id": 4,
       "nombre": "Clínica Sur",
       "fila": 10,
       "columna": 7,
-      "demanda": 5.0,
-      "tarifa": 70.0,
-      "prioridad": 1
+      "demanda": 5.0
     }
   ],
   "obstaculos": [
@@ -108,234 +100,1221 @@
       4
     ]
   ],
-  "recursos": {
-    "combustible": {
-      "nombre": "combustible",
-      "cantidad": 180.0,
-      "unidad": "unidades",
-      "consumo_por_paso": 1.0,
-      "descripcion": ""
+  "estaciones": [],
+  "parametros": {
+    "vehiculo": {
+      "capacidad_carga": 1000.0,
+      "carga_inicial": 500.0,
+      "capacidad_tanque": 60.0,
+      "combustible_inicial": 45.0,
+      "reserva_seguridad": 5.0,
+      "velocidad_promedio": 40.0
     },
-    "capacidad": {
-      "nombre": "capacidad",
-      "cantidad": 22.0,
-      "unidad": "unidades",
-      "consumo_por_paso": 0.0,
-      "descripcion": ""
+    "astar": {
+      "lambda": 0.5,
+      "tiempo_referencia": 100.0,
+      "combustible_referencia": 10.0
     },
-    "tiempo": {
-      "nombre": "tiempo",
-      "cantidad": 220.0,
-      "unidad": "pasos",
-      "consumo_por_paso": 1.0,
-      "descripcion": ""
+    "algoritmo_genetico": {
+      "tamano_poblacion": 50,
+      "generaciones": 100,
+      "prob_cruza": 0.8,
+      "prob_mutacion": 0.1,
+      "tamano_torneo": 3,
+      "elitismo": 2,
+      "semilla": 42,
+      "max_evaluaciones": 20000
     },
-    "presupuesto": {
-      "nombre": "presupuesto",
-      "cantidad": 280.0,
-      "unidad": "monetarias",
-      "consumo_por_paso": 0.0,
-      "descripcion": ""
+    "mlp": {
+      "n_oculto": 12,
+      "learning_rate": 0.05,
+      "epocas": 400,
+      "lote_tamanio": 32,
+      "semilla": 42,
+      "muestras": 4000
     }
   },
-  "competidor": {
-    "nombre": "LogiNorte",
-    "factor_costo": 1.3,
-    "factor_presupuesto": 1.2,
-    "celdas_bloqueadas": [
-      [
-        6,
-        7
-      ],
-      [
-        7,
-        7
-      ],
-      [
-        8,
-        7
-      ]
-    ],
-    "descripcion": "Competidor que ocupa rutas del pasillo central."
-  },
-  "restricciones": {
-    "permitir_diagonal": false,
-    "factor_costo_diagonal": 1.414213562,
-    "profundidad_adversaria": 4
-  },
-  "tarifa_por_unidad": 70.0,
   "meta": {
     "autor": "Proyecto SIPOTDA",
-    "notas": "Escenario de recursos ajustados y pasillo estrecho."
+    "notas": "Escenario de recursos ajustados y pasillo estrecho.",
+    "ultima_modificacion": "2026-12-08T13:31:55"
   },
-  "costos": [
+  "celdas": [
     [
-      0.8,
-      0.8,
-      0.8,
-      0.8,
-      0.8,
-      0.8,
-      0.8,
-      0.8,
-      0.8,
-      0.8,
-      0.8,
-      0.8
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.8,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.8,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.8,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.8,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.8,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.8,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.8,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.8,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.8,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.8,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.8,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.8,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "inicio",
+        "etiqueta": "S"
+      }
     ],
     [
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      0.5,
-      0.8
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.5,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.8,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      }
     ],
     [
-      1.0,
-      1.0,
-      1.0,
-      2.4,
-      2.4,
-      2.4,
-      2.4,
-      2.4,
-      1.0,
-      1.0,
-      0.5,
-      0.8
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": false,
+        "tipo": "obstaculo",
+        "etiqueta": "#"
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "entrega",
+        "etiqueta": "E1"
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.5,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.8,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      }
     ],
     [
-      1.0,
-      1.0,
-      1.0,
-      2.4,
-      2.4,
-      2.4,
-      2.4,
-      2.4,
-      1.0,
-      1.0,
-      1.0,
-      0.8
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": false,
+        "tipo": "obstaculo",
+        "etiqueta": "#"
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.8,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      }
     ],
     [
-      1.0,
-      1.0,
-      1.0,
-      2.4,
-      2.4,
-      2.4,
-      2.4,
-      2.4,
-      1.0,
-      1.0,
-      1.0,
-      0.8
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": false,
+        "tipo": "obstaculo",
+        "etiqueta": "#"
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.8,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      }
     ],
     [
-      1.0,
-      1.0,
-      1.0,
-      2.4,
-      2.4,
-      2.4,
-      2.4,
-      2.4,
-      1.0,
-      1.0,
-      1.0,
-      0.8
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": false,
+        "tipo": "obstaculo",
+        "etiqueta": "#"
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "entrega",
+        "etiqueta": "E2"
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": false,
+        "tipo": "obstaculo",
+        "etiqueta": "#"
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": false,
+        "tipo": "obstaculo",
+        "etiqueta": "#"
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": false,
+        "tipo": "obstaculo",
+        "etiqueta": "#"
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": false,
+        "tipo": "obstaculo",
+        "etiqueta": "#"
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": false,
+        "tipo": "obstaculo",
+        "etiqueta": "#"
+      },
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.8,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      }
     ],
     [
-      1.0,
-      1.0,
-      1.0,
-      2.4,
-      2.4,
-      2.4,
-      2.4,
-      2.4,
-      1.0,
-      1.0,
-      1.0,
-      0.8
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": false,
+        "tipo": "obstaculo",
+        "etiqueta": "#"
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.8,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      }
     ],
     [
-      1.0,
-      3.0,
-      3.0,
-      3.0,
-      3.0,
-      3.0,
-      2.4,
-      2.4,
-      1.0,
-      1.0,
-      1.0,
-      0.8
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 3.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 3.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 3.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 3.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 3.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.8,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      }
     ],
     [
-      1.0,
-      3.0,
-      3.0,
-      3.0,
-      3.0,
-      3.0,
-      2.4,
-      2.4,
-      1.0,
-      1.0,
-      1.0,
-      0.8
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 3.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 3.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 3.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "entrega",
+        "etiqueta": "E3"
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 3.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 3.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 2.4,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.8,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      }
     ],
     [
-      1.0,
-      3.0,
-      3.0,
-      3.0,
-      3.0,
-      3.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      0.8
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 3.0,
+        "congestion": 0.0,
+        "transitable": false,
+        "tipo": "obstaculo",
+        "etiqueta": "#"
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 3.0,
+        "congestion": 0.0,
+        "transitable": false,
+        "tipo": "obstaculo",
+        "etiqueta": "#"
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 3.0,
+        "congestion": 0.0,
+        "transitable": false,
+        "tipo": "obstaculo",
+        "etiqueta": "#"
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 3.0,
+        "congestion": 0.0,
+        "transitable": false,
+        "tipo": "obstaculo",
+        "etiqueta": "#"
+      },
+      {
+        "terreno": "dificil",
+        "factor_resistencia": 3.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.8,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      }
     ],
     [
-      1.0,
-      0.5,
-      0.5,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      0.8
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.5,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.5,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "entrega",
+        "etiqueta": "E4"
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.8,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      }
     ],
     [
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      1.0,
-      0.8
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "destino",
+        "etiqueta": "G"
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "normal",
+        "factor_resistencia": 1.0,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      },
+      {
+        "terreno": "carretera",
+        "factor_resistencia": 0.8,
+        "congestion": 0.0,
+        "transitable": true,
+        "tipo": "normal",
+        "etiqueta": ""
+      }
     ]
   ]
 }

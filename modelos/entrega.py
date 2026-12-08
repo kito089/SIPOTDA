@@ -7,20 +7,13 @@ from dataclasses import dataclass
 
 @dataclass
 class Entrega:
-    """Un punto de entrega con demanda y tarifa asociada.
-
-    La demanda consume capacidad de transporte.  La tarifa se paga a la
-    empresa por cada unidad entregada y se utiliza para calcular los pagos del
-    juego estratégico.
-    """
+    """Un punto de entrega con su demanda en kilogramos."""
 
     id: int
     nombre: str
     fila: int
     columna: int
     demanda: float = 1.0
-    tarifa: float = 60.0
-    prioridad: int = 1
 
     def __post_init__(self) -> None:
         self.id = int(self.id)
@@ -28,12 +21,8 @@ class Entrega:
         self.fila = int(self.fila)
         self.columna = int(self.columna)
         self.demanda = float(self.demanda)
-        self.tarifa = float(self.tarifa)
-        self.prioridad = int(self.prioridad)
         if self.demanda < 0:
             raise ValueError(f"La demanda de {self.nombre!r} no puede ser negativa")
-        if self.tarifa < 0:
-            raise ValueError(f"La tarifa de {self.nombre!r} no puede ser negativa")
 
     @property
     def posicion(self) -> tuple[int, int]:
@@ -50,8 +39,6 @@ class Entrega:
             fila=self.fila,
             columna=self.columna,
             demanda=self.demanda,
-            tarifa=self.tarifa,
-            prioridad=self.prioridad,
         )
 
     def a_dict(self) -> dict:
@@ -61,8 +48,6 @@ class Entrega:
             "fila": self.fila,
             "columna": self.columna,
             "demanda": round(self.demanda, 6),
-            "tarifa": round(self.tarifa, 6),
-            "prioridad": self.prioridad,
         }
 
     @classmethod
@@ -78,6 +63,4 @@ class Entrega:
             fila=datos["fila"],
             columna=datos["columna"],
             demanda=datos.get("demanda", 1.0),
-            tarifa=datos.get("tarifa", 60.0),
-            prioridad=datos.get("prioridad", 1),
         )
